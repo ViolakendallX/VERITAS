@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERITAS — Agents</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <style>
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #13131f;
+      border: 1px solid #1e1e3a;
+      border-radius: 16px;
+      padding: 2rem;
+      max-width: 460px;
+      width: 90%;
+    }
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+    }
+    .modal-sub {
+      font-size: 13px;
+      color: #8892a4;
+      margin-bottom: 1.5rem;
+    }
+    .step-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      margin-bottom: 1rem;
+    }
+    .step-num {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: #4f9cf922;
+      color: #4f9cf9;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-text { font-size: 13px; color: #e2e8f0; line-height: 1.5; }
+    .step-text a { color: #4f9cf9; }
+    .modal-actions { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
+    .trust-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+<nav>
+  <div class="nav-brand"><span class="logo-dot"></span>VERITAS</div>
+  <div class="nav-links">
+    <a href="/static/index.html">Dashboard</a>
+    <a href="/static/agents.html" class="active">Agents</a>
+    <a href="/static/portfolio.html">My Portfolio</a>
+    <a href="/static/activities.html">Activity Log</a>
+  </div>
+</nav>
+
+<div class="container">
+  <div style="margin-bottom:1.5rem">
+    <h2 style="font-size:1.4rem;font-weight:700">All Agents</h2>
+    <p style="color:var(--text-muted);font-size:13px;margin-top:4px">
+      VERITAS-verified agents. Click <strong>Subscribe</strong> to follow an agent's trades on Bitget.
+    </p>
+  </div>
+  <div id="agents-grid"><div class="loading">Loading agents…</div></div>
+</div>
+
+<!-- Subscribe Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-title" id="modal-agent-name">Subscribe to Agent</div>
+    <div class="modal-sub">Follow this agent's trades directly on Bitget via GetAgent</div>
+
+    <div id="modal-trust-pill"></div>
+
+    <div class="step-row">
+      <div class="step-num">1</div>
+      <div class="step-text">
+        Go to
+        <a href="https://www.bitget.com/en-US/activity/ai-get-agent/playbook?tab=explore" target="_blank">
+          Bitget GetAgent Platform
+        </a>
+        and log into your account
+      </div>
+    </div>
+    <div class="step-row">
+      <div class="step-num">2</div>
+      <div class="step-text">Search for <strong id="modal-strategy-name"></strong> in the Explore tab</div>
+    </div>
+    <div class="step-row">
+      <div class="step-num">3</div>
+      <div class="step-text">Click <strong>Subscribe</strong> and set your margin budget (min. $1 USDT)</div>
+    </div>
+    <div class="step-row">
+      <div class="step-num">4</div>
+      <div class="step-text">GetAgent will automatically copy every trade signal to your Bitget account</div>
+    </div>
+    <div class="step-row">
+      <div class="step-num">5</div>
+      <div class="step-text">VERITAS monitors this agent 24/7 — if trust drops you'll see it here instantly</div>
+    </div>
+
+    <div style="margin-top:1rem;margin-bottom:0.5rem">
+      <label style="font-size:12px;color:var(--text-muted)">How much USDT to allocate?</label>
+      <input id="modal-amount" type="number" min="1" value="100"
+             style="width:100%;margin-top:6px;padding:8px 12px;border-radius:8px;
+                    background:#0d0d14;border:1px solid #1e1e3a;color:#e2e8f0;font-size:14px" />
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="modal-subscribe-btn" style="flex:1;justify-content:center">
+        Confirm Subscribe
+      </button>
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/logo.js"></script>
+<div id="toast"></div>
+<script>
+function trustColor(s) {
+  if (s >= 90) return 'var(--elite)';
+  if (s >= 75) return 'var(--trusted)';
+  if (s >= 60) return 'var(--developing)';
+  if (s >= 40) return 'var(--cautious)';
+  return 'var(--flagged)';
+}
+
+function ratingBadge(r) {
+  return `<span class="rating ${r}">${r}</span>`;
+}
+
+function pnlHtml(v) {
+  if (v === null || v === undefined) return '<span style="color:var(--text-dim)">—</span>';
+  const c = v >= 0 ? 'pnl-pos' : 'pnl-neg';
+  return `<span class="${c}">${v >= 0 ? '+' : ''}${v.toFixed(2)} USDT</span>`;
+}
+
+let currentAgentId   = null;
+let currentAgentName = null;
+
+function openModal(name, strategyType, trustScore, rating, agentId) {
+  currentAgentId   = agentId;
+  currentAgentName = name;
+  document.getElementById('modal-agent-name').textContent = `Subscribe to ${name}`;
+  document.getElementById('modal-strategy-name').textContent = name;
+  document.getElementById('modal-amount').value = 100;
+
+  const color = trustColor(trustScore);
+  document.getElementById('modal-trust-pill').innerHTML = `
+    <div class="trust-pill" style="background:${color}22;color:${color}">
+      <span>Trust Score ${trustScore.toFixed(1)}</span>
+      <span>·</span>
+      <span>${rating}</span>
+    </div>`;
+
+  document.getElementById('modal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  currentAgentId = null;
+}
+
+let toastTimer;
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3000);
+}
+
+document.getElementById('modal-subscribe-btn').addEventListener('click', async () => {
+  const amount = parseFloat(document.getElementById('modal-amount').value);
+  if (!amount || amount <= 0) { toast('Enter a valid amount', 'error'); return; }
+  if (!currentAgentId) return;
+  const btn = document.getElementById('modal-subscribe-btn');
+  btn.disabled = true;
+  btn.textContent = 'Subscribing…';
+  try {
+    const r = await fetch('/api/subscriptions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agent_id: currentAgentId, agent_name: currentAgentName, allocated_amount: amount }),
+    });
+    if (!r.ok) throw new Error('failed');
+    closeModal();
+    // Redirect to portfolio so user sees their subscription immediately
+    window.location.href = '/static/portfolio.html';
+  } catch(e) {
+    toast('Failed to subscribe — make sure the server is running', 'error');
+  }
+  btn.disabled = false;
+  btn.textContent = 'Confirm Subscribe';
+});
+
+// Close modal when clicking outside
+document.getElementById('modal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+async function load() {
+  const grid = document.getElementById('agents-grid');
+  try {
+    const r = await fetch('/api/leaderboard');
+    const d = await r.json();
+    const entries = d.entries || [];
+
+    if (!entries.length) {
+      grid.innerHTML = '<div class="empty">No agents found.</div>';
+      return;
+    }
+
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1rem';
+    grid.innerHTML = entries.map(e => {
+      const color = trustColor(e.trust_score);
+      return `
+        <div class="card"
+             style="cursor:pointer"
+             onmouseover="this.style.borderColor='var(--accent)'"
+             onmouseout="this.style.borderColor='var(--border)'"
+             onclick="location.href='/static/passport.html?id=${e.agent_id}'">
+          <div class="card-body">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem">
+              <div>
+                <div style="font-weight:700;font-size:1rem">${e.name}</div>
+                <div style="margin-top:6px">
+                  <span class="strategy-tag">${e.strategy_type.replace(/_/g,' ')}</span>
+                </div>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:2rem;font-weight:800;color:${color};line-height:1">${e.trust_score.toFixed(1)}</div>
+                <div style="font-size:10px;color:var(--text-muted);margin-top:2px">TRUST SCORE</div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:0.75rem">${ratingBadge(e.reliability_rating)}</div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;font-size:13px;margin-bottom:1rem">
+              <div>
+                <div style="color:var(--text-muted);font-size:11px">Win Rate</div>
+                <div style="font-weight:600">${(e.win_rate * 100).toFixed(1)}%</div>
+              </div>
+              <div>
+                <div style="color:var(--text-muted);font-size:11px">Total PnL</div>
+                <div>${pnlHtml(e.total_pnl)}</div>
+              </div>
+              <div>
+                <div style="color:var(--text-muted);font-size:11px">Trades</div>
+                <div style="font-weight:600">${e.total_trades}</div>
+              </div>
+              <div>
+                <div style="color:var(--text-muted);font-size:11px">Violations</div>
+                <div style="font-weight:600;color:${e.violation_count > 0 ? 'var(--flagged)' : 'var(--text-muted)'}">${e.violation_count}</div>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:0.5rem;padding-top:0.75rem;border-top:1px solid var(--border)"
+                 onclick="event.stopPropagation()">
+              <button class="btn btn-primary" style="flex:1;justify-content:center"
+                      onclick="openModal('${e.name}','${e.strategy_type}',${e.trust_score},'${e.reliability_rating}','${e.agent_id}')">
+                Subscribe
+              </button>
+              <a href="/static/passport.html?id=${e.agent_id}"
+                 class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none">
+                Passport
+              </a>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  } catch(err) {
+    grid.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not connect to server. Make sure python server.py is running.</div>';
+  }
+}
+
+load();
+</script>
+</body>
+</html>

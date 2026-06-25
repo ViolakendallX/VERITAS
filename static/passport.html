@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERITAS — Passport</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="/static/logo.js"></script>
+</head>
+<body>
+<nav>
+  <div class="nav-brand"><span class="logo-dot"></span>VERITAS</div>
+  <div class="nav-links">
+    <a href="/static/index.html">Dashboard</a>
+    <a href="/static/agents.html" class="active">Agents</a>
+    <a href="/static/portfolio.html">My Portfolio</a>
+    <a href="/static/activities.html">Activity Log</a>
+  </div>
+</nav>
+
+<div class="container">
+  <a href="/static/agents.html" class="back-btn">&#8592; Back to Agents</a>
+  <div id="content"><div class="loading">Loading passport…</div></div>
+</div>
+
+<script>
+function trustColor(s) {
+  if (s >= 90) return 'var(--elite)';
+  if (s >= 75) return 'var(--trusted)';
+  if (s >= 60) return 'var(--developing)';
+  if (s >= 40) return 'var(--cautious)';
+  return 'var(--flagged)';
+}
+function ratingBadge(r) { return `<span class="rating ${r}">${r}</span>`; }
+function severityBadge(s) { return `<span class="severity ${s}">${s}</span>`; }
+
+async function load() {
+  const params  = new URLSearchParams(location.search);
+  const agentId = params.get('id');
+  const content = document.getElementById('content');
+
+  if (!agentId) {
+    content.innerHTML = '<div class="empty">No agent ID provided.</div>';
+    return;
+  }
+
+  try {
+    const [passportRes, subRes] = await Promise.all([
+      fetch(`/api/agents/${agentId}/passport`),
+      fetch(`/api/subscriptions/check/${agentId}`),
+    ]);
+    if (!passportRes.ok) throw new Error('not found');
+    const p          = await passportRes.json();
+    const subData    = await subRes.json();
+    const subscribed = subData.subscribed || false;
+
+    document.title = `VERITAS — ${p.name}`;
+    const color  = trustColor(p.trust_score);
+    const vs     = p.violation_summary || {};
+    const pnlCls = p.total_pnl >= 0 ? 'pnl-pos' : 'pnl-neg';
+
+    const scoreRows = [
+      ['PnL Consistency',     p.pnl_consistency,     25],
+      ['Strategy Discipline', p.strategy_discipline, 25],
+      ['Risk Management',     p.risk_management,     25],
+      ['Recovery Capability', p.recovery_capability, 15],
+    ].map(([lbl, val, max]) => `
+      <div class="score-row">
+        <span class="score-label-text">${lbl}</span>
+        <div class="score-bar-wrap">
+          <div class="score-bar">
+            <div class="score-bar-fill" style="width:${Math.round((val/max)*100)}%"></div>
+          </div>
+        </div>
+        <span class="score-val">${val.toFixed(1)} / ${max}</span>
+      </div>`).join('');
+
+    const violRows = (p.violations || []).slice(-10).map(v => `
+      <tr>
+        <td style="color:var(--text-muted);font-size:12px">${(v.timestamp||'').slice(0,19)}</td>
+        <td>${v.type.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}</td>
+        <td>${severityBadge(v.severity)}</td>
+        <td style="color:var(--text-muted);font-size:12px">${v.description}</td>
+      </tr>`).join('');
+
+    content.innerHTML = `
+      <div class="card" style="margin-bottom:1.5rem">
+        <div class="passport-hero">
+          <div>
+            <div class="passport-name">${p.name}</div>
+            <div class="passport-meta">${p.strategy_type.replace(/_/g,' ')} &nbsp;·&nbsp; Since ${(p.created_at||'').slice(0,10)}</div>
+            <div style="margin-top:12px">${ratingBadge(p.reliability_rating)}</div>
+            <div class="viol-summary" style="margin-top:8px">
+              <span class="severity low">${vs.low||0} Low</span>
+              <span class="severity medium">${vs.medium||0} Med</span>
+              <span class="severity high">${vs.high||0} High</span>
+            </div>
+            <div style="margin-top:1.25rem;display:flex;gap:0.75rem">
+              ${subscribed
+                ? `<button class="btn btn-danger" onclick="doUnsubscribe('${p.agent_id}','${p.name}')">
+                     Unsubscribe
+                   </button>
+                   <a href="/static/portfolio.html" class="btn btn-ghost" style="text-decoration:none">
+                     View in Portfolio
+                   </a>`
+                : `<button class="btn btn-primary" onclick="openSubscribeModal('${p.agent_id}','${p.name}',${p.trust_score},'${p.reliability_rating}')">
+                     Subscribe
+                   </button>
+                   <a href="/static/portfolio.html" class="btn btn-ghost" style="text-decoration:none">
+                     My Portfolio
+                   </a>`
+              }
+            </div>
+          </div>
+          <div class="trust-score-big">
+            <div class="score-num" style="color:${color}">${p.trust_score.toFixed(1)}</div>
+            <div class="score-label">TRUST SCORE</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:8px">
+              Peak <strong>${(p.score_peak||0).toFixed(1)}</strong> &nbsp;·&nbsp; Low <strong>${(p.score_trough||0).toFixed(1)}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="passport-grid">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Score Breakdown</span></div>
+          <div class="card-body">${scoreRows}</div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Performance Record</span></div>
+          <div class="card-body">
+            <div class="metrics-grid">
+              <div class="metric-item"><span class="m-label">Total Trades</span><span class="m-value">${p.total_trades}</span></div>
+              <div class="metric-item"><span class="m-label">Verified</span><span class="m-value">${p.verified_trades} (${((p.verification_rate||0)*100).toFixed(1)}%)</span></div>
+              <div class="metric-item"><span class="m-label">Win Rate</span><span class="m-value">${((p.win_rate||0)*100).toFixed(1)}%</span></div>
+              <div class="metric-item"><span class="m-label">Total PnL</span><span class="m-value ${pnlCls}">${p.total_pnl>=0?'+':''}${(p.total_pnl||0).toFixed(2)} USDT</span></div>
+              <div class="metric-item"><span class="m-label">Max Leverage</span><span class="m-value">${(p.max_leverage_used||0).toFixed(1)}x</span></div>
+              <div class="metric-item"><span class="m-label">Stability</span><span class="m-value">${(p.stability_score||0).toFixed(1)} / 100</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="grid-column:1/-1">
+          <div class="card-header"><span class="card-title">Trust Score History</span></div>
+          <div class="card-body"><div class="chart-wrap"><canvas id="chart"></canvas></div></div>
+        </div>
+      </div>
+
+      ${violRows ? `
+      <div class="card" style="margin-top:1.5rem">
+        <div class="card-header"><span class="card-title" style="color:var(--flagged)">Violation Log</span></div>
+        <table>
+          <thead><tr><th>Time</th><th>Type</th><th>Severity</th><th>Description</th></tr></thead>
+          <tbody>${violRows}</tbody>
+        </table>
+      </div>` : ''}`;
+
+    // Chart
+    const history = p.trust_history || [];
+    if (history.length) {
+      new Chart(document.getElementById('chart'), {
+        type: 'line',
+        data: {
+          labels: history.map(h => (h.timestamp||'').slice(5,10)),
+          datasets: [{
+            data: history.map(h => h.trust_score),
+            borderColor: '#00e676', backgroundColor: '#00e67611',
+            borderWidth: 2, pointRadius: 3, fill: true, tension: 0.3,
+          }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color:'#4a5568', font:{size:11} }, grid: { color:'#1e1e3a' } },
+            y: { min:0, max:100, ticks: { color:'#4a5568', font:{size:11} }, grid: { color:'#1e1e3a' } },
+          },
+        },
+      });
+    }
+  } catch(err) {
+    content.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not load passport. Make sure the server is running.</div>';
+  }
+}
+
+load();
+</script>
+
+<!-- Subscribe Modal — must be in DOM before the script that references it -->
+<div id="sub-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);
+     z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#080808;border:1px solid #1a2a1a;border-radius:16px;
+              padding:2rem;max-width:420px;width:90%">
+    <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.5rem" id="sub-title">Subscribe</div>
+    <div style="margin-bottom:1rem" id="sub-trust"></div>
+    <div style="font-size:13px;color:#6b7a6b;margin-bottom:1.25rem">
+      Set your allocation — VERITAS will track this agent's trust score and alert you to any violations.
+    </div>
+    <label style="font-size:11px;color:#6b7a6b;letter-spacing:0.06em;text-transform:uppercase">
+      Allocation Amount (USDT)
+    </label>
+    <input id="sub-amount" type="number" min="1" value="100"
+           style="width:100%;margin-top:6px;margin-bottom:1.25rem;padding:10px 14px;
+                  border-radius:8px;background:#000;border:1px solid #1a2a1a;
+                  color:#f0f0f0;font-size:14px" />
+    <div style="display:flex;gap:0.75rem">
+      <button id="sub-confirm" class="btn btn-primary" style="flex:1;justify-content:center">
+        Confirm Subscribe
+      </button>
+      <button class="btn btn-ghost" onclick="closeSubscribeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// Modal is now in the DOM — safe to attach listeners
+let _agentId = null, _agentName = null;
+
+function openSubscribeModal(agentId, agentName, trustScore, rating) {
+  _agentId   = agentId;
+  _agentName = agentName;
+  const color = trustScore >= 90 ? 'var(--elite)'
+              : trustScore >= 75 ? 'var(--trusted)'
+              : trustScore >= 60 ? 'var(--developing)'
+              : trustScore >= 40 ? 'var(--cautious)' : 'var(--flagged)';
+  document.getElementById('sub-title').textContent = `Subscribe to ${agentName}`;
+  document.getElementById('sub-amount').value      = 100;
+  document.getElementById('sub-trust').innerHTML   =
+    `<span style="background:${color}18;color:${color};padding:3px 12px;border-radius:20px;
+                  font-size:11px;font-weight:700;border:1px solid ${color}30">
+       Trust Score ${trustScore.toFixed(1)} &nbsp;·&nbsp; ${rating}
+     </span>`;
+  document.getElementById('sub-modal').style.display = 'flex';
+}
+
+function closeSubscribeModal() {
+  document.getElementById('sub-modal').style.display = 'none';
+  _agentId = null;
+}
+
+document.getElementById('sub-confirm').addEventListener('click', async () => {
+  const amount = parseFloat(document.getElementById('sub-amount').value);
+  if (!amount || amount <= 0 || !_agentId) return;
+  const btn = document.getElementById('sub-confirm');
+  btn.disabled    = true;
+  btn.textContent = 'Subscribing…';
+  try {
+    const r = await fetch('/api/subscriptions', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ agent_id: _agentId, agent_name: _agentName, allocated_amount: amount }),
+    });
+    if (!r.ok) throw new Error('API error');
+    closeSubscribeModal();
+    window.location.href = '/static/portfolio.html';
+  } catch {
+    btn.textContent = 'Failed — try again';
+    btn.disabled    = false;
+  }
+});
+
+document.getElementById('sub-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeSubscribeModal();
+});
+
+async function doUnsubscribe(agentId, agentName) {
+  if (!confirm(`Unsubscribe from ${agentName}?`)) return;
+  try {
+    const r = await fetch(`/api/subscriptions/${agentId}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error();
+    // Reload passport so button flips back to Subscribe
+    window.location.reload();
+  } catch {
+    alert('Failed to unsubscribe. Please try again.');
+  }
+}
+</script>
+</body>
+</html>

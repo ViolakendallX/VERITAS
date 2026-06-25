@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>VERITAS — Agent Activity</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #0d0d14;
+      color: #e2e8f0;
+      padding: 2rem;
+    }
+
+    h1 {
+      color: #4f9cf9;
+      margin-bottom: 0.25rem;
+    }
+
+    p {
+      color: #8892a4;
+      margin-bottom: 1.5rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #13131f;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    th {
+      background: #1e1e3a;
+      padding: 12px 16px;
+      text-align: left;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #8892a4;
+    }
+
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid #1e1e3a;
+      font-size: 14px;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: #1a1a2e;
+    }
+
+    .positive { color: #00d68f; font-weight: bold; }
+    .negative { color: #ef4444; font-weight: bold; }
+    .neutral  { color: #8892a4; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: bold;
+    }
+
+    .BUY   { background: #00d68f22; color: #00d68f; }
+    .SELL  { background: #ef444422; color: #ef4444; }
+    .LONG  { background: #4f9cf922; color: #4f9cf9; }
+    .SHORT { background: #f6a62322; color: #f6a623; }
+    .CLOSE { background: #8892a422; color: #8892a4; }
+
+    .refresh-btn {
+      background: #4f9cf9;
+      color: #000;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-bottom: 1.5rem;
+    }
+
+    .refresh-btn:hover { background: #6aaeff; }
+
+    #count {
+      color: #8892a4;
+      font-size: 13px;
+      margin-left: 1rem;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>VERITAS — Agent Activity Log</h1>
+  <p>All agent trades stored in the database, newest first.</p>
+
+  <button class="refresh-btn" onclick="loadActivities()">Refresh</button>
+  <span id="count"></span>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Agent</th>
+        <th>Type</th>
+        <th>Symbol</th>
+        <th>Position Size</th>
+        <th>PnL</th>
+        <th>Timestamp</th>
+      </tr>
+    </thead>
+    <tbody id="table-body">
+      <tr><td colspan="7" style="text-align:center;color:#8892a4">Loading...</td></tr>
+    </tbody>
+  </table>
+
+  <script>
+    async function loadActivities() {
+      const tbody = document.getElementById('table-body');
+      const count = document.getElementById('count');
+
+      try {
+        const res  = await fetch('/activities');
+        const data = await res.json();
+
+        count.textContent = `${data.length} activities`;
+
+        if (data.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8892a4">No activities yet.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.map(a => {
+          const pnl = a.pnl === null
+            ? '<span class="neutral">Open</span>'
+            : a.pnl >= 0
+              ? `<span class="positive">+${a.pnl.toFixed(2)} USDT</span>`
+              : `<span class="negative">${a.pnl.toFixed(2)} USDT</span>`;
+
+          const time = a.timestamp.replace('T', ' ').replace('Z', '').slice(0, 16);
+
+          return `
+            <tr>
+              <td style="color:#4a5568">${a.id}</td>
+              <td><strong>${a.agent_name}</strong><br><span style="font-size:11px;color:#4a5568">${a.agent_id}</span></td>
+              <td><span class="badge ${a.trade_type}">${a.trade_type}</span></td>
+              <td>${a.symbol}</td>
+              <td>${a.position_size.toLocaleString()} USDT</td>
+              <td>${pnl}</td>
+              <td style="color:#8892a4;font-size:12px">${time}</td>
+            </tr>`;
+        }).join('');
+
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#ef4444">Could not connect to server.</td></tr>';
+      }
+    }
+
+    // Load on page open
+    loadActivities();
+
+    // Auto-refresh every 10 seconds
+    setInterval(loadActivities, 10000);
+  </script>
+
+</body>
+</html>

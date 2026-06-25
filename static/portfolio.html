@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERITAS — My Portfolio</title>
+  <link rel="stylesheet" href="/static/style.css" />
+<script src="/static/logo.js"></script>
+</head>
+<body>
+<nav>
+  <div class="nav-brand"><span class="logo-dot"></span>VERITAS</div>
+  <div class="nav-links">
+    <a href="/static/index.html">Dashboard</a>
+    <a href="/static/agents.html">Agents</a>
+    <a href="/static/portfolio.html" class="active">My Portfolio</a>
+    <a href="/static/activities.html">Activity Log</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem">
+    <div>
+      <h2 style="font-size:1.4rem;font-weight:700">My Portfolio</h2>
+      <p style="color:var(--text-muted);font-size:13px;margin-top:4px">
+        Agents you are following. VERITAS monitors them in real time.
+      </p>
+    </div>
+    <a href="/static/agents.html" class="btn btn-primary" style="text-decoration:none">
+      + Subscribe to Agent
+    </a>
+  </div>
+
+  <!-- Summary Stats -->
+  <div class="stats-row" id="summary-stats" style="display:none">
+    <div class="stat-card">
+      <span class="label">Agents Followed</span>
+      <span class="value" id="s-count">0</span>
+      <span class="sub">active subscriptions</span>
+    </div>
+    <div class="stat-card">
+      <span class="label">Total Allocated</span>
+      <span class="value" id="s-allocated" style="font-size:1.4rem">$0</span>
+      <span class="sub">USDT committed</span>
+    </div>
+    <div class="stat-card">
+      <span class="label">Combined PnL</span>
+      <span class="value" id="s-pnl" style="font-size:1.4rem">$0</span>
+      <span class="sub">across all agents</span>
+    </div>
+    <div class="stat-card">
+      <span class="label">Avg Trust Score</span>
+      <span class="value" id="s-trust">—</span>
+      <span class="sub">portfolio health</span>
+    </div>
+  </div>
+
+  <!-- Portfolio List -->
+  <div id="portfolio-wrap"></div>
+
+</div>
+
+<!-- Unsubscribe confirm modal -->
+<div class="modal-overlay" id="unsub-modal">
+  <div class="modal" style="max-width:360px">
+    <div class="modal-title">Unsubscribe?</div>
+    <div class="modal-sub" id="unsub-name"></div>
+    <p style="font-size:13px;color:var(--text-muted);margin-bottom:1.5rem">
+      This will remove the agent from your portfolio. Your Bitget account will stop copying their trades.
+    </p>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="unsub-confirm">Yes, Unsubscribe</button>
+      <button class="btn btn-ghost" onclick="closeUnsub()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let unsubAgentId = null;
+
+function trustColor(s) {
+  if (s >= 90) return 'var(--elite)';
+  if (s >= 75) return 'var(--trusted)';
+  if (s >= 60) return 'var(--developing)';
+  if (s >= 40) return 'var(--cautious)';
+  return 'var(--flagged)';
+}
+
+function ratingBadge(r) {
+  return `<span class="rating ${r}">${r}</span>`;
+}
+
+let toastTimer;
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3000);
+}
+
+function openUnsub(agentId, agentName) {
+  unsubAgentId = agentId;
+  document.getElementById('unsub-name').textContent = `You are about to unsubscribe from ${agentName}`;
+  document.getElementById('unsub-modal').classList.add('open');
+}
+
+function closeUnsub() {
+  document.getElementById('unsub-modal').classList.remove('open');
+  unsubAgentId = null;
+}
+
+document.getElementById('unsub-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeUnsub();
+});
+
+document.getElementById('unsub-confirm').addEventListener('click', async () => {
+  if (!unsubAgentId) return;
+  try {
+    await fetch(`/api/subscriptions/${unsubAgentId}`, { method: 'DELETE' });
+    closeUnsub();
+    toast('Unsubscribed successfully', 'info');
+    load();
+  } catch(e) {
+    toast('Failed to unsubscribe', 'error');
+  }
+});
+
+async function load() {
+  const wrap = document.getElementById('portfolio-wrap');
+  wrap.innerHTML = '<div class="loading">Loading portfolio…</div>';
+
+  try {
+    const r = await fetch('/api/subscriptions');
+    const d = await r.json();
+    const subs = d.subscriptions || [];
+
+    if (!subs.length) {
+      document.getElementById('summary-stats').style.display = 'none';
+      wrap.innerHTML = `
+        <div class="card">
+          <div class="card-body" style="text-align:center;padding:3rem">
+            <div style="font-size:2rem;margin-bottom:1rem">📊</div>
+            <div style="font-weight:700;font-size:1.1rem;margin-bottom:0.5rem">No agents yet</div>
+            <div style="color:var(--text-muted);font-size:13px;margin-bottom:1.5rem">
+              Browse VERITAS-verified agents and subscribe to start following their trades.
+            </div>
+            <a href="/static/agents.html" class="btn btn-primary" style="text-decoration:none">
+              Browse Agents
+            </a>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // Summary stats
+    const totalAllocated = subs.reduce((a, s) => a + s.allocated_amount, 0);
+    const totalPnl       = subs.reduce((a, s) => a + s.total_pnl, 0);
+    const avgTrust       = subs.reduce((a, s) => a + s.trust_score, 0) / subs.length;
+
+    document.getElementById('summary-stats').style.display = 'grid';
+    document.getElementById('s-count').textContent     = subs.length;
+    document.getElementById('s-allocated').textContent = `$${totalAllocated.toLocaleString()}`;
+    document.getElementById('s-trust').textContent     = avgTrust.toFixed(1);
+
+    const pnlEl = document.getElementById('s-pnl');
+    pnlEl.textContent = `${totalPnl >= 0 ? '+' : ''}$${totalPnl.toFixed(2)}`;
+    pnlEl.style.color = totalPnl >= 0 ? 'var(--elite)' : 'var(--flagged)';
+
+    // Portfolio cards
+    wrap.innerHTML = subs.map(s => {
+      const color    = trustColor(s.trust_score);
+      const pnlColor = s.total_pnl >= 0 ? 'var(--elite)' : 'var(--flagged)';
+      const lastAct  = s.last_activity;
+      const lastTime = lastAct ? lastAct.timestamp.slice(0, 16).replace('T', ' ') : 'No activity yet';
+      const lastTrade = lastAct
+        ? `${lastAct.trade_type} ${lastAct.symbol} — ${lastAct.position_size.toLocaleString()} USDT`
+        : '—';
+
+      return `
+        <div class="card" style="margin-bottom:1rem">
+          <div style="padding:1.25rem 1.5rem">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+
+              <!-- Left: Agent info -->
+              <div style="flex:1;min-width:200px">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+                  <span style="font-weight:700;font-size:1rem">${s.agent_name}</span>
+                  ${ratingBadge(s.reliability_rating)}
+                </div>
+                <div style="font-size:12px;color:var(--text-muted)">
+                  Subscribed ${s.subscribed_at.slice(0, 10)}
+                </div>
+              </div>
+
+              <!-- Center: Trust score -->
+              <div style="text-align:center">
+                <div style="font-size:2rem;font-weight:800;color:${color};line-height:1">${s.trust_score.toFixed(1)}</div>
+                <div style="font-size:10px;color:var(--text-muted)">TRUST</div>
+              </div>
+
+              <!-- Right: Financial stats -->
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;text-align:right;min-width:280px">
+                <div>
+                  <div style="font-size:11px;color:var(--text-muted)">Allocated</div>
+                  <div style="font-weight:700">${s.allocated_amount.toLocaleString()} USDT</div>
+                </div>
+                <div>
+                  <div style="font-size:11px;color:var(--text-muted)">Total PnL</div>
+                  <div style="font-weight:700;color:${pnlColor}">
+                    ${s.total_pnl >= 0 ? '+' : ''}${s.total_pnl.toFixed(2)} USDT
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size:11px;color:var(--text-muted)">Win Rate</div>
+                  <div style="font-weight:700">${(s.win_rate * 100).toFixed(1)}%</div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Last activity -->
+            <div style="margin-top:1rem;padding-top:0.75rem;border-top:1px solid var(--border);
+                        display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem">
+              <div style="font-size:12px;color:var(--text-muted)">
+                Last trade: <span style="color:var(--text-primary)">${lastTrade}</span>
+                <span style="margin-left:8px;color:var(--text-dim)">${lastTime}</span>
+                ${s.violations > 0
+                  ? `<span style="margin-left:12px;color:var(--flagged);font-weight:600">
+                       ⚠ ${s.violations} violation${s.violations > 1 ? 's' : ''}
+                     </span>`
+                  : ''}
+              </div>
+              <div style="display:flex;gap:0.5rem">
+                <a href="/static/passport.html?id=${s.agent_id}"
+                   class="btn btn-ghost" style="font-size:12px;padding:6px 12px;text-decoration:none">
+                  View Passport
+                </a>
+                <button class="btn btn-danger" style="font-size:12px;padding:6px 12px"
+                        onclick="openUnsub('${s.agent_id}','${s.agent_name}')">
+                  Unsubscribe
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+
+  } catch(err) {
+    wrap.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not connect to server.</div>';
+  }
+}
+
+load();
+setInterval(load, 15000);
+</script>
+
+<style>
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: #13131f;
+  border: 1px solid #1e1e3a;
+  border-radius: 16px;
+  padding: 2rem;
+  width: 90%;
+}
+.modal-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.5rem; }
+.modal-sub { font-size: 13px; color: #8892a4; margin-bottom: 1rem; }
+.modal-actions { display: flex; gap: 0.75rem; }
+</style>
+</body>
+</html>

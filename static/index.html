@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERITAS — Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<nav>
+  <div class="nav-brand"><span class="logo-dot"></span>VERITAS</div>
+  <div class="nav-links">
+    <a href="/static/index.html" class="active">Dashboard</a>
+    <a href="/static/agents.html">Agents</a>
+    <a href="/static/portfolio.html">My Portfolio</a>
+    <a href="/static/activities.html">Activity Log</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <span class="label">Total Agents</span>
+      <span class="value" id="stat-agents">—</span>
+      <span class="sub">monitored</span>
+    </div>
+    <div class="stat-card">
+      <span class="label">Avg Trust Score</span>
+      <span class="value" id="stat-avg">—</span>
+      <span class="sub">out of 100</span>
+    </div>
+    <div class="stat-card">
+      <span class="label">Total Violations</span>
+      <span class="value" id="stat-viol" style="color:var(--flagged)">—</span>
+      <span class="sub" id="stat-high"></span>
+    </div>
+    <div class="stat-card">
+      <span class="label">System Status</span>
+      <span class="value" style="font-size:1.1rem;color:var(--elite)">LIVE</span>
+      <span class="sub">monitoring active</span>
+    </div>
+  </div>
+
+  <!-- Demo -->
+  <div class="demo-panel">
+    <div class="demo-header">
+      <div>
+        <div class="demo-title">Demo: Agent Alpha Leverage Violation</div>
+        <div class="demo-desc">Trigger a live trust event — watch the score drop and leaderboard reorder in real time.</div>
+      </div>
+      <div class="demo-actions">
+        <button class="btn btn-primary" id="btn-trigger">&#9654; Trigger Violation</button>
+        <button class="btn btn-ghost" id="btn-reset">Reset Demo</button>
+      </div>
+    </div>
+    <div class="demo-log" id="demo-log"></div>
+  </div>
+
+  <!-- Leaderboard + Allocation -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Trust Leaderboard</span>
+        <span style="font-size:12px;color:var(--text-muted)">Click a row to view passport</span>
+      </div>
+      <div id="leaderboard-wrap"><div class="loading">Loading…</div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Capital Allocation</span></div>
+      <div class="card-body" id="allocation-wrap"><div class="loading">Loading…</div></div>
+    </div>
+  </div>
+
+</div>
+<div id="toast"></div>
+<script src="/static/logo.js"></script>
+<script src="/static/dashboard.js"></script>
+</body>
+</html>

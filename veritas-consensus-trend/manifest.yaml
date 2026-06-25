@@ -1,0 +1,108 @@
+name: veritas-consensus-trend
+display_name: "VERITAS Consensus Trust"
+version: "1.0.0"
+description: "Trust-weighted BTC perpetual trend strategy — earns conviction through consistent multi-horizon alignment before committing capital"
+long_description: |
+  VERITAS Consensus Trust is a trend-following strategy for BTC perpetual futures
+  that aims to capture sustained directional moves only after earning confidence
+  through demonstrated signal consistency. The core thesis is straightforward: a
+  momentum edge is more trustworthy when multiple independent directional reads
+  agree continuously over time than when any single read flips in isolation.
+  Instead of acting on the first crossover event, the strategy deliberately waits
+  for alignment to persist before committing capital, treating patience as a form
+  of discipline rather than missed opportunity.
+
+  Entry decisions are governed by a three-layer directional consensus. The strategy
+  tracks a shorter-horizon, a medium-horizon, and a longer-horizon moving average of
+  price. When all three horizons align in the same direction continuously for a
+  qualifying streak — shorter above medium above longer for a long signal, shorter
+  below medium below longer for a short signal — the strategy opens a position and
+  records that the alignment has been earned. The strategy does not enter on partial
+  agreement; all three layers must point in the same direction before an open signal
+  is generated.
+
+  Exits are driven by the same consensus logic that controls entry. When the
+  three-layer alignment breaks — any horizon crossing another in the wrong direction
+  — the strategy treats that as a loss of earned trust, closes the open position,
+  and resets the consistency counter. There is no separate take-profit or stop-loss
+  layer in this version; the breakdown of consensus is itself the exit gate, keeping
+  the exit rules symmetric with the entry rules.
+
+  Four parameters are exposed for subscribers to tune. The trading symbol sets the
+  target contract. Leverage adjusts the risk amplitude on each trade; raising
+  leverage increases both upside and drawdown proportionally and does not make the
+  strategy more selective. Margin budget is the per-strategy capital cap that the
+  platform uses to size orders and compute the denominator for return percentage;
+  adjust it to the maximum USDT you are willing to commit. Trust threshold controls
+  how many consecutive confirming bars the strategy requires before it enters;
+  raising this parameter makes the strategy more conservative and selective.
+
+  The strategy underperforms in choppy, range-bound markets where the three horizons
+  repeatedly converge and diverge without committing to a real trend, generating a
+  series of lose-quickly exits. Gap-driven price moves around major macro events,
+  low-liquidity sessions, and sustained funding-rate distortions can also trap
+  positions and cause drawdown sequences that are hard to weather. Periods of
+  compressed volatility where all three readings cluster tightly also make the
+  alignment criterion noise-sensitive. Past backtest performance does not guarantee
+  future returns, and subscribers should treat the historical equity curve as one
+  data point about the strategy's range of outcomes, not a prediction of future
+  unsuitable regime resilience.
+
+market_type: contract
+trading_symbols: ["BTCUSDT"]
+tags: ["trend", "consensus", "btc", "contract", "trust", "multi-ema"]
+
+schedule:
+  cron: "0 */4 * * *"
+  tz: "Asia/Shanghai"
+
+decision_mode: deterministic
+backtest_support: full
+runtime_profile: deterministic
+execution_mode: signal_only
+follow_trade_supported: false
+
+strategy_config:
+  trading_symbols: ["BTCUSDT"]
+  fast_period: 8
+  medium_period: 21
+  slow_period: 55
+  trust_threshold: 3
+  trade_size: "0.01"
+  leverage: 3
+  margin_budget: "1"
+
+user_config_schema:
+  trading_symbols:
+    type: array
+    item_type: string
+    default: ["BTCUSDT"]
+    options: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"]
+    aliases:
+      btc: BTCUSDT
+      bitcoin: BTCUSDT
+      eth: ETHUSDT
+      ethereum: ETHUSDT
+    min_items: 1
+    max_items: 1
+    label: "Trading symbol"
+  leverage:
+    type: integer
+    default: 3
+    min: 1
+    max: 10
+    aliases:
+      3x: 3
+      5x: 5
+    label: "Leverage"
+  margin_budget:
+    type: string
+    default: "1"
+    pattern: "^[0-9]+(\\.[0-9]+)?$"
+    label: "Margin budget USDT"
+  trust_threshold:
+    type: integer
+    default: 3
+    min: 1
+    max: 10
+    label: "Trust threshold (consecutive confirming bars)"

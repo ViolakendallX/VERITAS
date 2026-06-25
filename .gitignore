@@ -1,0 +1,7 @@
+﻿__pycache__/
+*.pyc
+*.db
+*.tar.gz
+.env
+node_modules/
+veritas-consensus-trend/upload.py
