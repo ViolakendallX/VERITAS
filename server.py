@@ -2,6 +2,7 @@
 VERITAS Web Server — FastAPI backend serving the trust intelligence dashboard.
 Run with: python server.py
 """
+import os
 import sys
 import dataclasses
 from contextlib import asynccontextmanager
@@ -440,4 +441,6 @@ async def webhook_test():
 # ── entry point ───────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    uvicorn.run("server:app", host="0.0.0.0", port=8000, reload=True)
+    port = int(os.environ.get("PORT", 8000))
+    reload = os.environ.get("RAILWAY_ENVIRONMENT") is None
+    uvicorn.run("server:app", host="0.0.0.0", port=port, reload=reload)
