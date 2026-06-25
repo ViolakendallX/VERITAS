@@ -169,6 +169,35 @@ btnReset.addEventListener('click', async () => {
   btnReset.disabled = false;
 });
 
+// ── Sync GetAgent Agents ─────────────────────────────────────────────────────
+document.getElementById('btn-sync').addEventListener('click', async () => {
+  const btn    = document.getElementById('btn-sync');
+  const status = document.getElementById('sync-status');
+  btn.disabled    = true;
+  btn.textContent = 'Syncing…';
+  status.textContent = '';
+  try {
+    const r = await fetch('/api/getagent/sync', { method: 'POST' });
+    const d = await r.json();
+    if (d.imported > 0) {
+      status.textContent = `✓ ${d.imported} agent${d.imported > 1 ? 's' : ''} imported`;
+      status.style.color = 'var(--elite)';
+      await Promise.all([loadStats(), loadLeaderboard(), loadAllocation()]);
+    } else if (d.skipped > 0) {
+      status.textContent = `All ${d.skipped} agents already registered`;
+      status.style.color = 'var(--text-muted)';
+    } else {
+      status.textContent = 'No published agents found on GetAgent';
+      status.style.color = 'var(--text-muted)';
+    }
+  } catch(e) {
+    status.textContent = 'Could not reach GetAgent API';
+    status.style.color = 'var(--flagged)';
+  }
+  btn.disabled    = false;
+  btn.textContent = 'Sync Real Agents';
+});
+
 // ── Init ────────────────────────────────────────────────────────────────────
 loadStats();
 loadLeaderboard();

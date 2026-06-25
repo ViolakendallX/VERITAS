@@ -285,6 +285,33 @@ async def get_agent_activities(agent_id: str):
     return {"activities": _j(activities)}
 
 
+# ── GetAgent sync ────────────────────────────────────────────────────────────
+
+@app.post("/api/getagent/sync")
+async def sync_getagent_agents():
+    """
+    Pull all published playbooks from GetAgent's public API and register
+    them as VERITAS agents with trust scores seeded from official metrics.
+    """
+    from core.getagent_sync import sync_agents
+    try:
+        result = sync_agents()
+        return result
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/getagent/playbooks")
+async def list_getagent_playbooks():
+    """Fetch the raw GetAgent published playbook list (no auth needed)."""
+    from core.getagent_sync import fetch_published_playbooks
+    try:
+        playbooks = fetch_published_playbooks()
+        return {"count": len(playbooks), "playbooks": playbooks}
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
 # ── subscriptions ─────────────────────────────────────────────────────────────
 
 class SubscribeRequest(BaseModel):
