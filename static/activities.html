@@ -78,10 +78,12 @@ async function load() {
     }).join('');
 
     wrap.innerHTML = `
-      <table>
-        <thead><tr><th>#</th><th>Agent</th><th>Type</th><th>Symbol</th><th>Size</th><th>PnL</th><th>Time</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>`;
+      <div class="table-scroll-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Agent</th><th>Type</th><th>Symbol</th><th>Size</th><th>PnL</th><th>Time</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
   } catch(err) {
     wrap.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not connect to server. Make sure python server.py is running.</div>';
   }

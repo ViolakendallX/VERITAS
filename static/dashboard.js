@@ -63,10 +63,12 @@ async function loadLeaderboard() {
     }).join('');
 
     wrap.innerHTML = `
-      <table>
-        <thead><tr><th>#</th><th>Agent</th><th>Trust Score</th><th>Rating</th><th>Win Rate</th><th>PnL</th><th>Trades</th><th>Violations</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>`;
+      <div class="table-scroll-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Agent</th><th>Trust Score</th><th>Rating</th><th>Win Rate</th><th>PnL</th><th>Trades</th><th>Violations</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
   } catch(e) {
     wrap.innerHTML = '<div class="empty">Failed to load. Is the server running?</div>';
   }
