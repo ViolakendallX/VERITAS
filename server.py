@@ -5,6 +5,7 @@ Run with: python server.py
 import os
 import sys
 import dataclasses
+from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -32,7 +33,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="VERITAS Trust Intelligence", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory="static"), name="static")
+_static_dir = Path(__file__).parent / "static"
+app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────

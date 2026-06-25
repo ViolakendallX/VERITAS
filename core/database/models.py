@@ -3,6 +3,7 @@ Database layer — SQLite schema, connection management, and data access.
 All writes are append-only for agents, violations, trades, and history
 to preserve an immutable audit trail.
 """
+import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -11,7 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-DB_PATH = Path(__file__).parent.parent.parent / "veritas.db"
+_default_db = Path(__file__).parent.parent.parent / "veritas.db"
+DB_PATH = Path(os.environ.get("DB_PATH", str(_default_db)))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS agents (
