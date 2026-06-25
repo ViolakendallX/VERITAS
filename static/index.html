@@ -75,6 +75,28 @@
     <div class="demo-log" id="demo-log"></div>
   </div>
 
+  <!-- Live Trade Feed -->
+  <div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header">
+      <span class="card-title">
+        <span style="display:inline-block;width:8px;height:8px;border-radius:50%;
+                     background:var(--elite);margin-right:8px;
+                     animation:pulse 2s infinite"></span>
+        Live Trade Feed
+      </span>
+      <div style="display:flex;align-items:center;gap:1rem">
+        <span style="font-size:11px;color:var(--text-muted)">
+          Webhook: <code style="color:var(--accent);font-size:10px">POST /api/webhook/trade</code>
+        </span>
+        <button class="btn btn-ghost" style="font-size:11px;padding:4px 10px"
+                onclick="sendTestEvent()">Send Test Event</button>
+      </div>
+    </div>
+    <div id="live-feed" style="padding:1rem">
+      <div class="loading">Waiting for trade events…</div>
+    </div>
+  </div>
+
   <!-- Leaderboard + Allocation -->
   <div class="grid-2">
     <div class="card">

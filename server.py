@@ -459,12 +459,19 @@ async def webhook_trade(payload: WebhookPayload):
 
 @app.get("/api/webhook/test")
 async def webhook_test():
-    """Quick check that the webhook endpoint is reachable."""
     return {
-        "status":   "webhook active",
-        "endpoint": "POST /api/webhook/trade",
-        "docs":     "Send a trade event JSON to this endpoint and VERITAS will score it instantly.",
+        "status":       "webhook active",
+        "endpoint":     "POST /api/webhook/trade",
+        "webhook_url":  "https://veritas-blue-zeta.vercel.app/api/webhook/trade",
+        "docs":         "Send a trade event JSON to this endpoint and VERITAS will score it instantly.",
     }
+
+
+@app.get("/api/events/recent")
+async def recent_events():
+    """Return the last 20 activities received via webhook — for the live feed."""
+    activities = db.get_all_activities()
+    return {"events": _j(activities[:20])}
 
 
 # ── entry point ───────────────────────────────────────────────────────────────
