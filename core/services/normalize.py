@@ -1,31 +1,29 @@
 """
-Normalizer — converts raw GetAgent API response into AgentSnapshot.
-Verified against actual GetAgent API field names.
+Normalizer — converts raw GetAgent API playbook response into AgentSnapshot.
+Field names verified from live API: official_metrics.summary.*
 """
 from core.adapters.agent_source import AgentSnapshot
 
 
 def normalize(raw: dict) -> AgentSnapshot:
-    """
-    Maps GetAgent playbook response → AgentSnapshot.
-    Field paths confirmed from live API response.
-    """
-    summary = (raw.get("official_metrics") or {}).get("summary") or {}
-    tags    = raw.get("tags") or []
+    s    = (raw.get("official_metrics") or {}).get("summary") or {}
+    tags = raw.get("tags") or []
 
     agent_id = raw.get("strategy_id") or raw.get("id") or "unknown"
     name     = raw.get("display_name") or raw.get("name") or agent_id
 
-    total_return = float(summary.get("total_return_pct") or 0)
-    win_rate_raw = float(summary.get("win_rate") or 0)      # 0–1 float
-    win_rate     = round(win_rate_raw * 100, 2)             # → 0–100
-    total_trades = int(summary.get("total_trades") or 0)
-    max_drawdown = abs(float(summary.get("max_drawdown_pct") or 0))
-    sharpe       = summary.get("sharpe_ratio")
-    profit_factor= float(summary.get("profit_factor") or 1.0)
+    # Confirmed field names from live API response
+    total_return = float(s.get("total_return_pct") or 0)          # e.g. 0.007 = 0.007%
+    win_rate_raw = float(s.get("win_rate") or 0)                   # 0–1 float (0.24)
+    win_rate     = round(win_rate_raw * 100, 2)                    # → 24.0
+    total_trades = int(s.get("total_trades") or 0)                 # 50
+    max_drawdown = abs(float(s.get("max_drawdown_pct") or 0))      # 0.006
+    sharpe       = s.get("sharpe_ratio")                           # 1.3554
+    profit_factor= float(s.get("profit_factor") or 1.0)            # 1.9503
 
-    # Derive risk level from sharpe + drawdown
-    risk_level = max(1, min(10, round(10 - (float(sharpe) if sharpe else 0) * 2 + max_drawdown / 5)))
+    # Risk: low drawdown + high sharpe = low risk
+    sharpe_f   = float(sharpe) if sharpe else 0
+    risk_level = max(1, min(10, round(5 - sharpe_f + max_drawdown)))
 
     return AgentSnapshot(
         id=agent_id,
@@ -36,9 +34,9 @@ def normalize(raw: dict) -> AgentSnapshot:
         total_trades=total_trades,
         max_drawdown=round(max_drawdown, 4),
         avg_holding_time=4.0,
-        last_trade_at=raw.get("published_at") or raw.get("last_trade_at") or "",
+        last_trade_at=raw.get("published_at") or "",
         risk_level=min(max(risk_level, 1), 10),
-        sharpe_ratio=round(float(sharpe), 4) if sharpe else None,
+        sharpe_ratio=round(sharpe_f, 4) if sharpe_f else None,
         strategy_type=_infer_strategy(tags),
         trading_symbols=raw.get("trading_symbols") or ["BTCUSDT"],
     )

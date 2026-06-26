@@ -1,67 +1,32 @@
 """
 GetAgent provider adapter.
-ONLY ingests metrics — zero trade execution.
+When GETAGENT_PLAYBOOK_ID is configured, serves the real playbook as a
+first-class agent in the GetAgent tab — same UI as demo agents.
+VERITAS observes only — no execution.
 """
-import json
-import ssl
-import urllib.request
-from core.adapters.agent_source import AgentSource, AgentSnapshot
-
-_SSL = ssl.create_default_context()
-_SSL.check_hostname = False
-_SSL.verify_mode    = ssl.CERT_NONE
-
-GETAGENT_LIST = "https://api.bitget.com/api/v1/playbook/list"
-
-_TAG_TO_STRATEGY = {
-    "trend": "trend_following", "ema": "trend_following",
-    "momentum": "momentum", "mean-reversion": "mean_reversion",
-    "grid": "market_making", "arbitrage": "arbitrage",
-}
-
-
-def _infer_strategy(tags: list[str]) -> str:
-    for tag in (tags or []):
-        for key, val in _TAG_TO_STRATEGY.items():
-            if key in tag.lower():
-                return val
-    return "trend_following"
+import os
+from core.adapters.agent_source    import AgentSource, AgentSnapshot
+from core.adapters.getagent_playbook import fetch_playbook_data, is_configured
+from core.services.normalize        import normalize
+from core.services.scoring          import calculate_trust_score
 
 
 class GetAgentSource(AgentSource):
     """
-    Reads published playbooks from GetAgent's public API.
-    No authentication required for published listings.
-    VERITAS observes only — no orders placed.
+    Returns the user's configured GetAgent playbook as a scored AgentSnapshot.
+    Appears in the GetAgent tab alongside other agents with full UI support.
     """
 
     async def list_agents(self) -> list[AgentSnapshot]:
+        if not is_configured():
+            return []
         try:
-            req = urllib.request.Request(GETAGENT_LIST)
-            with urllib.request.urlopen(req, timeout=15, context=_SSL) as resp:
-                playbooks = json.loads(resp.read()) or []
-        except Exception as e:
-            raise RuntimeError(f"GetAgent API unreachable: {e}")
-
-        snapshots = []
-        for pb in playbooks:
-            m = pb.get("official_metrics") or {}
-            snapshots.append(AgentSnapshot(
-                id=pb.get("strategy_id") or pb.get("name", "unknown"),
-                name=pb.get("display_name") or pb.get("name", "Unknown"),
-                provider="getagent",
-                pnl=float(m.get("total_return_pct") or 0),
-                win_rate=float((m.get("win_rate") or 0) * 100),
-                total_trades=int(m.get("total_trades") or 0),
-                max_drawdown=abs(float(m.get("max_drawdown_pct") or 0)),
-                avg_holding_time=4.0,
-                last_trade_at=pb.get("published_at", ""),
-                risk_level=3,
-                sharpe_ratio=float(m.get("sharpe_ratio")) if m.get("sharpe_ratio") else None,
-                strategy_type=_infer_strategy(pb.get("tags") or []),
-                trading_symbols=pb.get("trading_symbols") or ["BTCUSDT"],
-            ))
-        return snapshots
+            raw   = fetch_playbook_data()
+            snap  = normalize(raw)
+            snap.trust_score = calculate_trust_score(snap)
+            return [snap]
+        except Exception:
+            return []
 
     async def get_agent(self, agent_id: str) -> AgentSnapshot:
         agents = await self.list_agents()
