@@ -285,6 +285,47 @@ async def get_agent_activities(agent_id: str):
     return {"activities": _j(activities)}
 
 
+# ── V2 Monitoring API ────────────────────────────────────────────────────────
+# VERITAS observes only — no trade execution, no wallet management.
+
+@app.get("/api/v2/providers")
+async def v2_providers():
+    """List all available agent providers."""
+    from core.services.monitoring import list_providers
+    return {"providers": list_providers()}
+
+
+@app.get("/api/v2/agents")
+async def v2_agents(provider: str = "demo"):
+    """
+    Fetch and score agents from the given provider.
+    provider: 'demo' | 'getagent'
+    Returns ranked list with trust scores and capital recommendations.
+    VERITAS observes only — no execution happens here.
+    """
+    from core.services.monitoring import refresh_agents
+    try:
+        agents = await refresh_agents(provider)
+        return {
+            "provider": provider,
+            "count":    len(agents),
+            "agents":   agents,
+        }
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/v2/agents/{agent_id}")
+async def v2_agent_detail(agent_id: str, provider: str = "demo"):
+    """Get a single agent's full snapshot with trust score."""
+    from core.services.monitoring import refresh_agents
+    agents = await refresh_agents(provider)
+    match  = next((a for a in agents if a["id"] == agent_id), None)
+    if not match:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return match
+
+
 # ── GetAgent sync ────────────────────────────────────────────────────────────
 
 @app.post("/api/getagent/sync")

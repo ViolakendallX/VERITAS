@@ -79,11 +79,22 @@
 </nav>
 
 <div class="container">
-  <div style="margin-bottom:1.5rem">
-    <h2 style="font-size:1.4rem;font-weight:700">All Agents</h2>
-    <p style="color:var(--text-muted);font-size:13px;margin-top:4px">
-      VERITAS-verified agents. Click <strong>Subscribe</strong> to follow an agent's trades on Bitget.
-    </p>
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
+    <div>
+      <h2 style="font-size:1.4rem;font-weight:700">Agent Monitor</h2>
+      <p style="color:var(--text-muted);font-size:13px;margin-top:4px">
+        VERITAS observes only — trust scores, risk levels, capital recommendations. No execution.
+      </p>
+    </div>
+    <div style="display:flex;align-items:center;gap:0.75rem">
+      <span style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em">Provider</span>
+      <div style="display:flex;gap:0.5rem" id="provider-tabs">
+        <button class="btn btn-primary" id="tab-demo" onclick="switchProvider('demo')"
+                style="font-size:12px;padding:6px 14px">Demo</button>
+        <button class="btn btn-ghost" id="tab-getagent" onclick="switchProvider('getagent')"
+                style="font-size:12px;padding:6px 14px">GetAgent</button>
+      </div>
+    </div>
   </div>
   <div id="agents-grid"><div class="loading">Loading agents…</div></div>
 </div>
@@ -91,8 +102,8 @@
 <!-- Subscribe Modal -->
 <div class="modal-overlay" id="modal">
   <div class="modal">
-    <div class="modal-title" id="modal-agent-name">Subscribe to Agent</div>
-    <div class="modal-sub">Follow this agent's trades directly on Bitget via GetAgent</div>
+    <div class="modal-title" id="modal-agent-name">Monitor Agent</div>
+    <div class="modal-sub">Track this agent's trust score and set your capital allocation target</div>
 
     <div id="modal-trust-pill"></div>
 
@@ -132,7 +143,7 @@
 
     <div class="modal-actions">
       <button class="btn btn-primary" id="modal-subscribe-btn" style="flex:1;justify-content:center">
-        Confirm Subscribe
+        Confirm Monitor
       </button>
       <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
     </div>
@@ -243,12 +254,24 @@ document.getElementById('modal').addEventListener('click', function(e) {
   if (e.target === this) closeModal();
 });
 
+let currentProvider = 'demo';
+
+function switchProvider(p) {
+  currentProvider = p;
+  document.getElementById('tab-demo').className     = p === 'demo'     ? 'btn btn-primary' : 'btn btn-ghost';
+  document.getElementById('tab-getagent').className = p === 'getagent' ? 'btn btn-primary' : 'btn btn-ghost';
+  document.getElementById('tab-demo').style.fontSize = document.getElementById('tab-getagent').style.fontSize = '12px';
+  document.getElementById('tab-demo').style.padding = document.getElementById('tab-getagent').style.padding = '6px 14px';
+  load();
+}
+
 async function load() {
   const grid = document.getElementById('agents-grid');
+  grid.innerHTML = '<div class="loading">Loading agents…</div>';
   try {
-    const leaderRes     = await fetch('/api/leaderboard');
-    const d             = await leaderRes.json();
-    const entries       = d.entries || [];
+    const res           = await fetch(`/api/v2/agents?provider=${currentProvider}`);
+    const d             = await res.json();
+    const entries       = d.agents || [];
     const subscribedIds = getSubscribedIds(); // from subs.js — instant, no network
 
     if (!entries.length) {
@@ -261,63 +284,92 @@ async function load() {
       const color        = trustColor(e.trust_score);
       const isSubscribed = subscribedIds.has(e.agent_id);
 
+      const agentId   = e.id || e.agent_id;
+      const trustScore= e.trust_score || 0;
+      const rating    = e.reliability_rating || '—';
+      const stratType = e.strategy_type || 'unknown';
+      const winRate   = e.win_rate || 0;
+      const totalPnl  = e.pnl ?? e.total_pnl ?? 0;
+      const trades    = e.total_trades || 0;
+      const violations= e.violation_count || e.violations || 0;
+      const alloc     = e.recommended_allocation || '—';
+      const riskLvl   = e.risk_level || 0;
+
       const actionBtns = isSubscribed ? `
         <button class="btn btn-ghost" style="flex:1;justify-content:center;color:var(--elite);border-color:#00e67630"
-                onclick="openAllocateModal('${e.agent_id}','${e.name}')">
+                onclick="openAllocateModal('${agentId}','${e.name}')">
           + Allocate More
         </button>
         <button class="btn btn-danger" style="flex:1;justify-content:center"
-                onclick="doUnsubscribeAgent('${e.agent_id}','${e.name}')">
-          Unsubscribe
+                onclick="doUnsubscribeAgent('${agentId}','${e.name}')">
+          Unmonitor
         </button>` : `
         <button class="btn btn-primary" style="flex:1;justify-content:center"
-                onclick="openModal('${e.name}','${e.strategy_type}',${e.trust_score},'${e.reliability_rating}','${e.agent_id}')">
-          Subscribe
+                onclick="openModal('${e.name}','${stratType}',${trustScore},'${rating}','${agentId}')">
+          Monitor Agent
         </button>
-        <a href="/static/passport.html?id=${e.agent_id}"
+        <a href="/static/passport.html?id=${agentId}"
            class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none">
-          Passport
+          View Passport
         </a>`;
 
       return `
         <div class="card" style="cursor:pointer;border-color:${isSubscribed ? '#00e67630' : 'var(--border)'}"
              onmouseover="this.style.borderColor='${isSubscribed ? 'var(--elite)' : 'var(--accent)'}'"
              onmouseout="this.style.borderColor='${isSubscribed ? '#00e67630' : 'var(--border)'}'"
-             onclick="location.href='/static/passport.html?id=${e.agent_id}'">
+             onclick="location.href='/static/passport.html?id=${agentId}'">
           <div class="card-body">
-            ${isSubscribed ? `<div style="font-size:10px;color:var(--elite);font-weight:700;
-                letter-spacing:0.08em;margin-bottom:0.75rem">✓ SUBSCRIBED</div>` : ''}
+
+            <!-- Status badges -->
+            <div style="display:flex;gap:6px;margin-bottom:0.75rem;flex-wrap:wrap">
+              ${isSubscribed ? `<span style="font-size:10px;color:var(--elite);font-weight:700;
+                  letter-spacing:0.08em;background:#00e67618;padding:2px 8px;border-radius:20px">✓ MONITORED</span>` : ''}
+              <span style="font-size:10px;color:var(--accent);font-weight:700;letter-spacing:0.06em;
+                  background:var(--accent-dim);padding:2px 8px;border-radius:20px">VERIFIED</span>
+              <span style="font-size:10px;color:${riskLvl >= 7 ? 'var(--flagged)' : riskLvl >= 4 ? 'var(--developing)' : 'var(--elite)'};
+                  font-weight:700;letter-spacing:0.06em;
+                  background:${riskLvl >= 7 ? '#ef444418' : riskLvl >= 4 ? '#f6a62318' : '#00e67618'};
+                  padding:2px 8px;border-radius:20px">
+                RISK ${riskLvl}/10
+              </span>
+            </div>
+
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem">
               <div>
                 <div style="font-weight:700;font-size:1rem">${e.name}</div>
-                <div style="margin-top:6px">
-                  <span class="strategy-tag">${e.strategy_type.replace(/_/g,' ')}</span>
+                <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+                  <span class="strategy-tag">${stratType.replace(/_/g,' ')}</span>
+                  <span style="font-size:10px;color:var(--text-muted);padding:2px 6px;
+                        background:#0f0f0f;border-radius:4px">${e.provider || 'demo'}</span>
                 </div>
               </div>
               <div style="text-align:right">
-                <div style="font-size:2rem;font-weight:800;color:${color};line-height:1">${e.trust_score.toFixed(1)}</div>
+                <div style="font-size:2rem;font-weight:800;color:${color};line-height:1">${trustScore}</div>
                 <div style="font-size:10px;color:var(--text-muted);margin-top:2px">TRUST SCORE</div>
               </div>
             </div>
-            <div style="margin-bottom:0.75rem">${ratingBadge(e.reliability_rating)}</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;font-size:13px;margin-bottom:1rem">
+
+            <div style="margin-bottom:0.75rem">${ratingBadge(rating)}</div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;font-size:13px;margin-bottom:0.75rem">
               <div>
                 <div style="color:var(--text-muted);font-size:11px">Win Rate</div>
-                <div style="font-weight:600">${(e.win_rate * 100).toFixed(1)}%</div>
+                <div style="font-weight:600">${typeof winRate === 'number' && winRate <= 1 ? (winRate*100).toFixed(1) : winRate.toFixed(1)}%</div>
               </div>
               <div>
-                <div style="color:var(--text-muted);font-size:11px">Total PnL</div>
-                <div>${pnlHtml(e.total_pnl)}</div>
+                <div style="color:var(--text-muted);font-size:11px">PnL</div>
+                <div>${pnlHtml(totalPnl)}</div>
               </div>
               <div>
                 <div style="color:var(--text-muted);font-size:11px">Trades</div>
-                <div style="font-weight:600">${e.total_trades}</div>
+                <div style="font-weight:600">${trades}</div>
               </div>
               <div>
-                <div style="color:var(--text-muted);font-size:11px">Violations</div>
-                <div style="font-weight:600;color:${e.violation_count > 0 ? 'var(--flagged)' : 'var(--text-muted)'}">${e.violation_count}</div>
+                <div style="color:var(--text-muted);font-size:11px">Recommended</div>
+                <div style="font-weight:700;color:var(--elite)">${alloc}</div>
               </div>
             </div>
+
             <div style="display:flex;gap:0.5rem;padding-top:0.75rem;border-top:1px solid var(--border)"
                  onclick="event.stopPropagation()">
               ${actionBtns}
