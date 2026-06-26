@@ -3,69 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VERITAS — Agents</title>
+  <title>VERITAS — Agent Monitor</title>
   <link rel="stylesheet" href="/static/style.css" />
-  <style>
-    .modal-overlay {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.7);
-      z-index: 1000;
-      align-items: center;
-      justify-content: center;
-    }
-    .modal-overlay.open { display: flex; }
-    .modal {
-      background: #13131f;
-      border: 1px solid #1e1e3a;
-      border-radius: 16px;
-      padding: 2rem;
-      max-width: 460px;
-      width: 90%;
-    }
-    .modal-title {
-      font-size: 1.1rem;
-      font-weight: 700;
-      margin-bottom: 0.5rem;
-    }
-    .modal-sub {
-      font-size: 13px;
-      color: #8892a4;
-      margin-bottom: 1.5rem;
-    }
-    .step-row {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-      margin-bottom: 1rem;
-    }
-    .step-num {
-      width: 26px; height: 26px;
-      border-radius: 50%;
-      background: #4f9cf922;
-      color: #4f9cf9;
-      font-size: 12px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .step-text { font-size: 13px; color: #e2e8f0; line-height: 1.5; }
-    .step-text a { color: #4f9cf9; }
-    .modal-actions { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
-    .trust-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-size: 12px;
-      font-weight: 700;
-      margin-bottom: 1rem;
-    }
-  </style>
 </head>
 <body>
 <nav>
@@ -73,7 +12,7 @@
   <div class="nav-links">
     <a href="/static/index.html">Dashboard</a>
     <a href="/static/agents.html" class="active">Agents</a>
-    <a href="/static/portfolio.html">My Portfolio</a>
+    <a href="/static/portfolio.html">Monitored</a>
     <a href="/static/activities.html">Activity Log</a>
   </div>
 </nav>
@@ -83,63 +22,32 @@
     <div>
       <h2 style="font-size:1.4rem;font-weight:700">Agent Monitor</h2>
       <p style="color:var(--text-muted);font-size:13px;margin-top:4px">
-        VERITAS observes only — trust scores, risk levels, capital recommendations. No execution.
+        VERITAS observes only — trust scores, risk levels, violations. No execution.
       </p>
     </div>
     <div style="display:flex;align-items:center;gap:0.75rem">
       <span style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em">Provider</span>
-      <div style="display:flex;gap:0.5rem" id="provider-tabs">
-        <button class="btn btn-primary" id="tab-demo" onclick="switchProvider('demo')"
-                style="font-size:12px;padding:6px 14px">Demo</button>
-        <button class="btn btn-ghost" id="tab-getagent" onclick="switchProvider('getagent')"
-                style="font-size:12px;padding:6px 14px">GetAgent</button>
+      <div style="display:flex;gap:0.5rem">
+        <button class="btn btn-primary" id="tab-demo"
+                style="font-size:12px;padding:6px 14px"
+                onclick="switchProvider('demo')">Demo</button>
+        <button class="btn btn-ghost" id="tab-getagent"
+                style="font-size:12px;padding:6px 14px"
+                onclick="switchProvider('getagent')">GetAgent</button>
       </div>
     </div>
   </div>
+
   <div id="agents-grid"><div class="loading">Loading agents…</div></div>
 </div>
 
-<!-- Monitor Modal -->
-<div class="modal-overlay" id="modal">
-  <div class="modal">
-    <div class="modal-title" id="modal-agent-name">Monitor Agent</div>
-    <div class="modal-sub">VERITAS will track this agent's trust score, violations, and risk level in real time</div>
-
-    <div id="modal-trust-pill"></div>
-
-    <div class="step-row">
-      <div class="step-num">1</div>
-      <div class="step-text">VERITAS scores this agent continuously — trust, risk, and performance</div>
-    </div>
-    <div class="step-row">
-      <div class="step-num">2</div>
-      <div class="step-text">Any rule violation triggers an instant alert and trust score drop</div>
-    </div>
-    <div class="step-row">
-      <div class="step-num">3</div>
-      <div class="step-text">View the agent's Reputation Passport for full historical transparency</div>
-    </div>
-    <div class="step-row">
-      <div class="step-num">4</div>
-      <div class="step-text">
-        To follow trades on Bitget, go to
-        <a href="https://www.bitget.com/en-US/activity/ai-get-agent/playbook?tab=explore" target="_blank">GetAgent Platform ↗</a>
-      </div>
-    </div>
-
-    <div class="modal-actions" style="margin-top:1.5rem">
-      <button class="btn btn-primary" id="modal-subscribe-btn" style="flex:1;justify-content:center">
-        Start Monitoring
-      </button>
-      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-    </div>
-  </div>
-</div>
-
+<div id="toast"></div>
 <script src="/static/logo.js"></script>
 <script src="/static/subs.js"></script>
-<div id="toast"></div>
 <script>
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
 function trustColor(s) {
   if (s >= 90) return 'var(--elite)';
   if (s >= 75) return 'var(--trusted)';
@@ -148,39 +56,12 @@ function trustColor(s) {
   return 'var(--flagged)';
 }
 
-function ratingBadge(r) {
-  return `<span class="rating ${r}">${r}</span>`;
-}
+function ratingBadge(r) { return `<span class="rating ${r}">${r}</span>`; }
 
 function pnlHtml(v) {
   if (v === null || v === undefined) return '<span style="color:var(--text-dim)">—</span>';
   const c = v >= 0 ? 'pnl-pos' : 'pnl-neg';
-  return `<span class="${c}">${v >= 0 ? '+' : ''}${v.toFixed(2)} USDT</span>`;
-}
-
-let currentAgentId   = null;
-let currentAgentName = null;
-
-function openModal(name, strategyType, trustScore, rating, agentId) {
-  currentAgentId   = agentId;
-  currentAgentName = name;
-  document.getElementById('modal-agent-name').textContent = `Subscribe to ${name}`;
-  document.getElementById('modal-strategy-name').textContent = name;
-
-  const color = trustColor(trustScore);
-  document.getElementById('modal-trust-pill').innerHTML = `
-    <div class="trust-pill" style="background:${color}22;color:${color}">
-      <span>Trust Score ${trustScore.toFixed(1)}</span>
-      <span>·</span>
-      <span>${rating}</span>
-    </div>`;
-
-  document.getElementById('modal').classList.add('open');
-}
-
-function closeModal() {
-  document.getElementById('modal').classList.remove('open');
-  currentAgentId = null;
+  return `<span class="${c}">${v >= 0 ? '+' : ''}${parseFloat(v).toFixed(2)} USDT</span>`;
 }
 
 let toastTimer;
@@ -193,26 +74,7 @@ function toast(msg, type = 'info') {
   toastTimer = setTimeout(() => { el.className = ''; }, 3000);
 }
 
-document.getElementById('modal-subscribe-btn').addEventListener('click', async () => {
-  if (!currentAgentId) return;
-  const btn = document.getElementById('modal-subscribe-btn');
-  btn.disabled = true;
-  btn.textContent = 'Starting…';
-  try {
-    await subscribeTo(currentAgentId, currentAgentName); // subs.js — no amount
-    closeModal();
-    window.location.href = '/static/portfolio.html';
-  } catch(e) {
-    toast('Failed — make sure the server is running', 'error');
-  }
-  btn.disabled = false;
-  btn.textContent = 'Start Monitoring';
-});
-
-// Close modal when clicking outside
-document.getElementById('modal').addEventListener('click', function(e) {
-  if (e.target === this) closeModal();
-});
+// ── Provider switch ───────────────────────────────────────────────────────────
 
 let currentProvider = 'demo';
 
@@ -220,19 +82,51 @@ function switchProvider(p) {
   currentProvider = p;
   document.getElementById('tab-demo').className     = p === 'demo'     ? 'btn btn-primary' : 'btn btn-ghost';
   document.getElementById('tab-getagent').className = p === 'getagent' ? 'btn btn-primary' : 'btn btn-ghost';
-  document.getElementById('tab-demo').style.fontSize = document.getElementById('tab-getagent').style.fontSize = '12px';
-  document.getElementById('tab-demo').style.padding = document.getElementById('tab-getagent').style.padding = '6px 14px';
+  ['tab-demo','tab-getagent'].forEach(id => {
+    document.getElementById(id).style.cssText = 'font-size:12px;padding:6px 14px';
+  });
   load();
 }
+
+// ── Monitor / Stop toggle — direct, no modal ──────────────────────────────────
+
+async function startMonitoring(agentId, agentName, btnId) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.disabled    = true;
+  btn.textContent = 'Monitoring...';
+  btn.style.background   = 'transparent';
+  btn.style.color        = 'var(--elite)';
+  btn.style.borderColor  = '#00e67630';
+
+  await subscribeTo(agentId, agentName); // subs.js
+
+  // Refresh card in place
+  load();
+  toast(`Now monitoring ${agentName}`, 'success');
+}
+
+async function stopMonitoring(agentId, agentName) {
+  await unsubscribeFrom(agentId); // subs.js
+  load();
+  toast(`Stopped monitoring ${agentName}`, 'info');
+}
+
+// ── Load agents ───────────────────────────────────────────────────────────────
+
+let _cardSeq = 0; // unique IDs per render cycle
 
 async function load() {
   const grid = document.getElementById('agents-grid');
   grid.innerHTML = '<div class="loading">Loading agents…</div>';
+
   try {
     const res           = await fetch(`/api/v2/agents?provider=${currentProvider}`);
     const d             = await res.json();
     const entries       = d.agents || [];
-    const subscribedIds = getSubscribedIds(); // from subs.js — instant, no network
+    const subscribedIds = getSubscribedIds(); // localStorage — instant
+    _cardSeq++;
+    const seq = _cardSeq;
 
     if (!entries.length) {
       grid.innerHTML = '<div class="empty">No agents found.</div>';
@@ -240,60 +134,67 @@ async function load() {
     }
 
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1rem';
-    grid.innerHTML = entries.map(e => {
-      const color        = trustColor(e.trust_score);
-      const isSubscribed = subscribedIds.has(e.agent_id);
+    grid.innerHTML = entries.map((e, i) => {
+      const agentId      = e.id || e.agent_id;
+      const trustScore   = e.trust_score    ?? 0;
+      const rating       = e.reliability_rating ?? '—';
+      const stratType    = e.strategy_type  ?? 'unknown';
+      const winRate      = e.win_rate       ?? 0;
+      const totalPnl     = e.pnl ?? e.total_pnl ?? 0;
+      const trades       = e.total_trades   ?? 0;
+      const alloc        = e.recommended_allocation ?? '—';
+      const riskLvl      = e.risk_level     ?? 0;
+      const isMonitored  = subscribedIds.has(agentId);
+      const color        = trustColor(trustScore);
+      const btnId        = `btn-${seq}-${i}`;
+      const riskColor    = riskLvl >= 7 ? 'var(--flagged)' : riskLvl >= 4 ? 'var(--developing)' : 'var(--elite)';
+      const riskBg       = riskLvl >= 7 ? '#ef444418' : riskLvl >= 4 ? '#f6a62318' : '#00e67618';
 
-      const agentId   = e.id || e.agent_id;
-      const trustScore= e.trust_score || 0;
-      const rating    = e.reliability_rating || '—';
-      const stratType = e.strategy_type || 'unknown';
-      const winRate   = e.win_rate || 0;
-      const totalPnl  = e.pnl ?? e.total_pnl ?? 0;
-      const trades    = e.total_trades || 0;
-      const violations= e.violation_count || e.violations || 0;
-      const alloc     = e.recommended_allocation || '—';
-      const riskLvl   = e.risk_level || 0;
-
-      const actionBtns = isSubscribed ? `
-        <button class="btn btn-danger" style="flex:1;justify-content:center"
-                onclick="doUnsubscribeAgent('${agentId}','${e.name}')">
-          Unmonitor
-        </button>
-        <a href="/static/passport.html?id=${agentId}"
-           class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none">
-          View Passport
-        </a>` : `
-        <button class="btn btn-primary" style="flex:1;justify-content:center"
-                onclick="openModal('${e.name}','${stratType}',${trustScore},'${rating}','${agentId}')">
-          Monitor Agent
-        </button>
-        <a href="/static/passport.html?id=${agentId}"
-           class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none">
-          View Passport
-        </a>`;
+      const actionRow = isMonitored ? `
+        <div style="display:flex;gap:0.5rem;flex:1">
+          <button class="btn" style="flex:1;justify-content:center;background:transparent;
+                  color:var(--elite);border:1px solid #00e67630;font-weight:700;
+                  font-size:12px;cursor:default" disabled>
+            ✓ Monitoring
+          </button>
+          <button class="btn btn-danger" style="flex:1;justify-content:center;font-size:12px"
+                  onclick="event.stopPropagation();stopMonitoring('${agentId}','${e.name}')">
+            Stop Monitoring
+          </button>
+        </div>` : `
+        <div style="display:flex;gap:0.5rem;flex:1">
+          <button id="${btnId}" class="btn btn-primary" style="flex:1;justify-content:center;font-size:12px"
+                  onclick="event.stopPropagation();startMonitoring('${agentId}','${e.name}','${btnId}')">
+            Monitor Agent
+          </button>
+          <a href="/static/passport.html?id=${agentId}"
+             class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none;font-size:12px"
+             onclick="event.stopPropagation()">
+            Passport
+          </a>
+        </div>`;
 
       return `
-        <div class="card" style="cursor:pointer;border-color:${isSubscribed ? '#00e67630' : 'var(--border)'}"
-             onmouseover="this.style.borderColor='${isSubscribed ? 'var(--elite)' : 'var(--accent)'}'"
-             onmouseout="this.style.borderColor='${isSubscribed ? '#00e67630' : 'var(--border)'}'"
+        <div class="card" style="cursor:pointer;transition:border-color 0.2s;
+             border-color:${isMonitored ? '#00e67630' : 'var(--border)'}"
+             onmouseover="this.style.borderColor='${isMonitored ? 'var(--elite)' : 'var(--accent)'}'"
+             onmouseout="this.style.borderColor='${isMonitored ? '#00e67630' : 'var(--border)'}'"
              onclick="location.href='/static/passport.html?id=${agentId}'">
           <div class="card-body">
 
-            <!-- Status badges -->
+            <!-- Badges -->
             <div style="display:flex;gap:6px;margin-bottom:0.75rem;flex-wrap:wrap">
-              ${isSubscribed ? `<span style="font-size:10px;color:var(--elite);font-weight:700;
-                  letter-spacing:0.08em;background:#00e67618;padding:2px 8px;border-radius:20px">✓ MONITORED</span>` : ''}
-              <span style="font-size:10px;color:var(--accent);font-weight:700;letter-spacing:0.06em;
+              ${isMonitored ? `<span style="font-size:10px;color:var(--elite);font-weight:700;
+                  background:#00e67618;padding:2px 8px;border-radius:20px;border:1px solid #00e67630">
+                  ✓ MONITORED</span>` : ''}
+              <span style="font-size:10px;color:var(--accent);font-weight:700;
                   background:var(--accent-dim);padding:2px 8px;border-radius:20px">VERIFIED</span>
-              <span style="font-size:10px;color:${riskLvl >= 7 ? 'var(--flagged)' : riskLvl >= 4 ? 'var(--developing)' : 'var(--elite)'};
-                  font-weight:700;letter-spacing:0.06em;
-                  background:${riskLvl >= 7 ? '#ef444418' : riskLvl >= 4 ? '#f6a62318' : '#00e67618'};
-                  padding:2px 8px;border-radius:20px">
-                RISK ${riskLvl}/10
-              </span>
+              <span style="font-size:10px;font-weight:700;color:${riskColor};
+                  background:${riskBg};padding:2px 8px;border-radius:20px">
+                RISK ${riskLvl}/10</span>
             </div>
 
+            <!-- Header -->
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem">
               <div>
                 <div style="font-weight:700;font-size:1rem">${e.name}</div>
@@ -311,10 +212,11 @@ async function load() {
 
             <div style="margin-bottom:0.75rem">${ratingBadge(rating)}</div>
 
+            <!-- Stats -->
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;font-size:13px;margin-bottom:0.75rem">
               <div>
                 <div style="color:var(--text-muted);font-size:11px">Win Rate</div>
-                <div style="font-weight:600">${typeof winRate === 'number' && winRate <= 1 ? (winRate*100).toFixed(1) : winRate.toFixed(1)}%</div>
+                <div style="font-weight:600">${(winRate <= 1 ? winRate * 100 : winRate).toFixed(1)}%</div>
               </div>
               <div>
                 <div style="color:var(--text-muted);font-size:11px">PnL</div>
@@ -330,23 +232,18 @@ async function load() {
               </div>
             </div>
 
-            <div style="display:flex;gap:0.5rem;padding-top:0.75rem;border-top:1px solid var(--border)"
+            <!-- Action buttons -->
+            <div style="padding-top:0.75rem;border-top:1px solid var(--border)"
                  onclick="event.stopPropagation()">
-              ${actionBtns}
+              ${actionRow}
             </div>
           </div>
         </div>`;
     }).join('');
-  } catch(err) {
-    grid.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not connect to server.</div>';
-  }
-}
 
-async function doUnsubscribeAgent(agentId, agentName) {
-  if (!confirm(`Unsubscribe from ${agentName}?`)) return;
-  await unsubscribeFrom(agentId); // subs.js
-  toast(`Unsubscribed from ${agentName}`, 'info');
-  load();
+  } catch(err) {
+    grid.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not connect to server. Make sure the server is running.</div>';
+  }
 }
 
 load();
