@@ -1,1 +1,7 @@
-{"version_id": "f71f1154-62ed-4d37-a0de-779a3b326573"}
+{
+  "strategy_id": "8d9dafcc-018b-4c11-8ef7-040ce198f724",
+  "version_id": "c0627633-dde8-453b-8b9a-e58f1b58fcaa",
+  "name": "veritas-consensus-trend",
+  "display_name": "VERITAS Consensus Trust",
+  "status": "published"
+}

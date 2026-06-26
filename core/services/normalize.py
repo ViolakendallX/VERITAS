@@ -7,73 +7,46 @@ from core.adapters.agent_source import AgentSnapshot
 
 def normalize(raw: dict) -> AgentSnapshot:
     """
-    Map raw GetAgent playbook data → AgentSnapshot.
-    Tolerant of missing fields — defaults to safe zeros.
+    Map raw GetAgent API playbook data → AgentSnapshot.
+    Handles the actual GetAgent response format:
+      official_metrics.summary.{net_pnl, win_rate, total_trades, ...}
     """
-    perf  = raw.get("performance") or raw.get("official_metrics") or {}
-    risk  = raw.get("risk") or {}
-    tags  = raw.get("tags") or []
+    # GetAgent actual format: official_metrics.summary
+    metrics_root = raw.get("official_metrics") or {}
+    summary      = metrics_root.get("summary") or metrics_root
+    tags         = raw.get("tags") or []
 
     agent_id = (
-        raw.get("id")
-        or raw.get("strategy_id")
+        raw.get("strategy_id")
+        or raw.get("id")
         or raw.get("version_id")
         or "unknown"
     )
-    name = raw.get("name") or raw.get("display_name") or agent_id
+    name = raw.get("display_name") or raw.get("name") or agent_id
 
-    # PnL — try multiple field paths
+    # PnL — prefer total_return_pct over net_pnl (per-strategy basis)
     pnl = float(
-        perf.get("pnl")
-        or perf.get("total_return_pct")
+        summary.get("total_return_pct")
+        or summary.get("net_pnl")
         or raw.get("pnl")
         or 0
     )
 
-    # Win rate — GetAgent may return 0-1 or 0-100
-    win_rate_raw = float(
-        perf.get("winRate")
-        or perf.get("win_rate")
-        or raw.get("winRate")
-        or 0
-    )
-    win_rate = win_rate_raw * 100 if win_rate_raw <= 1 else win_rate_raw
+    # Win rate — GetAgent returns 0-1 float, convert to 0-100
+    win_rate_raw = float(summary.get("win_rate") or summary.get("win_rate_pct") or 0)
+    win_rate     = win_rate_raw * 100 if win_rate_raw <= 1 else win_rate_raw
 
-    total_trades = int(
-        perf.get("trades")
-        or perf.get("total_trades")
-        or raw.get("totalTrades")
-        or 0
-    )
+    total_trades = int(summary.get("total_trades") or summary.get("fill_count") or 0)
 
-    max_drawdown = abs(float(
-        risk.get("drawdown")
-        or perf.get("max_drawdown_pct")
-        or raw.get("maxDrawdown")
-        or 0
-    ))
+    max_drawdown = abs(float(summary.get("max_drawdown_pct") or 0))
 
-    avg_holding = float(
-        raw.get("avgHoldingTime")
-        or raw.get("avg_holding_time")
-        or 4.0
-    )
+    sharpe = summary.get("sharpe_ratio")
 
-    risk_level = int(
-        risk.get("score")
-        or raw.get("riskLevel")
-        or raw.get("risk_level")
-        or 3
-    )
+    # Risk level: derive from max_drawdown (higher drawdown = higher risk)
+    # 0–5% DD → risk 2, 5–15% → 4, 15–30% → 6, 30–50% → 8, >50% → 10
+    risk_level = min(int(max_drawdown / 5) + 2, 10) if max_drawdown > 0 else 3
 
-    sharpe = perf.get("sharpe_ratio") or perf.get("sharpe") or raw.get("sharpeRatio")
-
-    last_trade = (
-        raw.get("lastTradeAt")
-        or raw.get("last_trade_at")
-        or raw.get("published_at")
-        or ""
-    )
+    last_trade = raw.get("last_trade_at") or raw.get("published_at") or ""
 
     return AgentSnapshot(
         id=agent_id,
@@ -83,7 +56,7 @@ def normalize(raw: dict) -> AgentSnapshot:
         win_rate=round(win_rate, 2),
         total_trades=total_trades,
         max_drawdown=round(max_drawdown, 2),
-        avg_holding_time=avg_holding,
+        avg_holding_time=4.0,
         last_trade_at=last_trade,
         risk_level=min(max(risk_level, 1), 10),
         sharpe_ratio=float(sharpe) if sharpe else None,

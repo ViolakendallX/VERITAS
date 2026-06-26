@@ -21,11 +21,18 @@ def _get(path: str, auth: bool = False) -> dict | list:
     url = f"{BASE_URL}{path}"
     headers = {}
     if auth and API_KEY:
-        headers["Authorization"] = f"Bearer {API_KEY}"
-        headers["ACCESS-KEY"]    = API_KEY
+        headers["ACCESS-KEY"] = API_KEY
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=15, context=_SSL) as resp:
-        return json.loads(resp.read())
+        body = json.loads(resp.read())
+    # Unwrap GetAgent envelope: {"code":"200","data":{"items":[...]}}
+    if isinstance(body, dict):
+        if "data" in body:
+            data = body["data"]
+            if isinstance(data, dict) and "items" in data:
+                return data["items"]
+            return data
+    return body
 
 
 def fetch_playbook_data() -> dict:
