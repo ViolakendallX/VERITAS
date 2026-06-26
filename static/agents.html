@@ -99,76 +99,39 @@
   <div id="agents-grid"><div class="loading">Loading agents…</div></div>
 </div>
 
-<!-- Subscribe Modal -->
+<!-- Monitor Modal -->
 <div class="modal-overlay" id="modal">
   <div class="modal">
     <div class="modal-title" id="modal-agent-name">Monitor Agent</div>
-    <div class="modal-sub">Track this agent's trust score and set your capital allocation target</div>
+    <div class="modal-sub">VERITAS will track this agent's trust score, violations, and risk level in real time</div>
 
     <div id="modal-trust-pill"></div>
 
     <div class="step-row">
       <div class="step-num">1</div>
-      <div class="step-text">
-        Go to
-        <a href="https://www.bitget.com/en-US/activity/ai-get-agent/playbook?tab=explore" target="_blank">
-          Bitget GetAgent Platform
-        </a>
-        and log into your account
-      </div>
+      <div class="step-text">VERITAS scores this agent continuously — trust, risk, and performance</div>
     </div>
     <div class="step-row">
       <div class="step-num">2</div>
-      <div class="step-text">Search for <strong id="modal-strategy-name"></strong> in the Explore tab</div>
+      <div class="step-text">Any rule violation triggers an instant alert and trust score drop</div>
     </div>
     <div class="step-row">
       <div class="step-num">3</div>
-      <div class="step-text">Click <strong>Subscribe</strong> and set your margin budget (min. $1 USDT)</div>
+      <div class="step-text">View the agent's Reputation Passport for full historical transparency</div>
     </div>
     <div class="step-row">
       <div class="step-num">4</div>
-      <div class="step-text">GetAgent will automatically copy every trade signal to your Bitget account</div>
-    </div>
-    <div class="step-row">
-      <div class="step-num">5</div>
-      <div class="step-text">VERITAS monitors this agent 24/7 — if trust drops you'll see it here instantly</div>
-    </div>
-
-    <div style="margin-top:1rem;margin-bottom:0.5rem">
-      <label style="font-size:12px;color:var(--text-muted)">How much USDT to allocate?</label>
-      <input id="modal-amount" type="number" min="1" value="100"
-             style="width:100%;margin-top:6px;padding:8px 12px;border-radius:8px;
-                    background:#0d0d14;border:1px solid #1e1e3a;color:#e2e8f0;font-size:14px" />
+      <div class="step-text">
+        To follow trades on Bitget, go to
+        <a href="https://www.bitget.com/en-US/activity/ai-get-agent/playbook?tab=explore" target="_blank">GetAgent Platform ↗</a>
+      </div>
     </div>
 
-    <div class="modal-actions">
+    <div class="modal-actions" style="margin-top:1.5rem">
       <button class="btn btn-primary" id="modal-subscribe-btn" style="flex:1;justify-content:center">
-        Confirm Monitor
+        Start Monitoring
       </button>
       <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-    </div>
-  </div>
-</div>
-
-<!-- Allocate More Modal — must be in DOM before script -->
-<div id="alloc-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);
-     z-index:1000;align-items:center;justify-content:center">
-  <div style="background:#080808;border:1px solid #1a2a1a;border-radius:16px;
-              padding:2rem;max-width:400px;width:90%">
-    <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.5rem" id="alloc-title">Allocate More</div>
-    <div style="font-size:13px;color:#6b7a6b;margin-bottom:1.25rem">
-      Add more USDT to your existing allocation for this agent.
-    </div>
-    <label style="font-size:11px;color:#6b7a6b;letter-spacing:0.06em;text-transform:uppercase">
-      Additional Amount (USDT)
-    </label>
-    <input id="alloc-amount" type="number" min="1" value="100"
-           style="width:100%;margin-top:6px;margin-bottom:1.25rem;padding:10px 14px;
-                  border-radius:8px;background:#000;border:1px solid #1a2a1a;
-                  color:#f0f0f0;font-size:14px" />
-    <div style="display:flex;gap:0.75rem">
-      <button id="alloc-confirm" class="btn btn-primary" style="flex:1;justify-content:center">Confirm</button>
-      <button class="btn btn-ghost" onclick="closeAllocateModal()">Cancel</button>
     </div>
   </div>
 </div>
@@ -203,7 +166,6 @@ function openModal(name, strategyType, trustScore, rating, agentId) {
   currentAgentName = name;
   document.getElementById('modal-agent-name').textContent = `Subscribe to ${name}`;
   document.getElementById('modal-strategy-name').textContent = name;
-  document.getElementById('modal-amount').value = 100;
 
   const color = trustColor(trustScore);
   document.getElementById('modal-trust-pill').innerHTML = `
@@ -232,21 +194,19 @@ function toast(msg, type = 'info') {
 }
 
 document.getElementById('modal-subscribe-btn').addEventListener('click', async () => {
-  const amount = parseFloat(document.getElementById('modal-amount').value);
-  if (!amount || amount <= 0) { toast('Enter a valid amount', 'error'); return; }
   if (!currentAgentId) return;
   const btn = document.getElementById('modal-subscribe-btn');
   btn.disabled = true;
-  btn.textContent = 'Subscribing…';
+  btn.textContent = 'Starting…';
   try {
-      await subscribeTo(currentAgentId, currentAgentName, amount); // subs.js
+    await subscribeTo(currentAgentId, currentAgentName); // subs.js — no amount
     closeModal();
     window.location.href = '/static/portfolio.html';
   } catch(e) {
-    toast('Failed to subscribe — make sure the server is running', 'error');
+    toast('Failed — make sure the server is running', 'error');
   }
   btn.disabled = false;
-  btn.textContent = 'Confirm Subscribe';
+  btn.textContent = 'Start Monitoring';
 });
 
 // Close modal when clicking outside
@@ -296,14 +256,14 @@ async function load() {
       const riskLvl   = e.risk_level || 0;
 
       const actionBtns = isSubscribed ? `
-        <button class="btn btn-ghost" style="flex:1;justify-content:center;color:var(--elite);border-color:#00e67630"
-                onclick="openAllocateModal('${agentId}','${e.name}')">
-          + Allocate More
-        </button>
         <button class="btn btn-danger" style="flex:1;justify-content:center"
                 onclick="doUnsubscribeAgent('${agentId}','${e.name}')">
           Unmonitor
-        </button>` : `
+        </button>
+        <a href="/static/passport.html?id=${agentId}"
+           class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none">
+          View Passport
+        </a>` : `
         <button class="btn btn-primary" style="flex:1;justify-content:center"
                 onclick="openModal('${e.name}','${stratType}',${trustScore},'${rating}','${agentId}')">
           Monitor Agent
@@ -388,40 +348,6 @@ async function doUnsubscribeAgent(agentId, agentName) {
   toast(`Unsubscribed from ${agentName}`, 'info');
   load();
 }
-
-// ── Allocate More Modal ───────────────────────────────────────────────────────
-let _allocId = null, _allocName = null;
-
-function openAllocateModal(agentId, agentName) {
-  _allocId   = agentId;
-  _allocName = agentName;
-  document.getElementById('alloc-title').textContent = `Allocate More to ${agentName}`;
-  document.getElementById('alloc-amount').value = 100;
-  document.getElementById('alloc-modal').style.display = 'flex';
-}
-
-function closeAllocateModal() {
-  document.getElementById('alloc-modal').style.display = 'none';
-  _allocId = null;
-}
-
-document.getElementById('alloc-confirm').addEventListener('click', async () => {
-  const amount = parseFloat(document.getElementById('alloc-amount').value);
-  if (!amount || amount <= 0 || !_allocId) return;
-  const btn = document.getElementById('alloc-confirm');
-  btn.disabled = true; btn.textContent = 'Updating…';
-  try {
-    const d = await allocateMore(_allocId, amount); // subs.js
-    closeAllocateModal();
-    toast(`Added ${amount} USDT — new total: ${d.new_total} USDT`, 'success');
-    load();
-  } catch(e) { toast('Failed to allocate', 'error'); }
-  btn.disabled = false; btn.textContent = 'Confirm';
-});
-
-document.getElementById('alloc-modal').addEventListener('click', function(e) {
-  if (e.target === this) closeAllocateModal();
-});
 
 load();
 </script>

@@ -270,16 +270,16 @@ tbody td { padding: 0.85rem 1rem; vertical-align: middle; }
 .pnl-pos { color: var(--elite); font-weight: 600; }
 .pnl-neg { color: var(--flagged); font-weight: 600; }
 
-/* ── ALLOCATION TABLE ── */
-.alloc-bar-wrap { display: flex; align-items: center; gap: 8px; }
-.alloc-bar {
+/* ── CAPITAL INTELLIGENCE ── (read-only trust-based recommendations) */
+.intel-bar-wrap { display: flex; align-items: center; gap: 8px; }
+.intel-bar {
   flex: 1;
   height: 4px;
   background: #111;
   border-radius: 3px;
   overflow: hidden;
 }
-.alloc-bar-fill {
+.intel-bar-fill {
   height: 100%;
   background: var(--accent);
   border-radius: 3px;

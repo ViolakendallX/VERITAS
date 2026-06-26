@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VERITAS — My Portfolio</title>
+  <title>VERITAS — Monitored Agents</title>
   <link rel="stylesheet" href="/static/style.css" />
 <script src="/static/logo.js"></script>
 <script src="/static/subs.js"></script>
@@ -24,37 +24,37 @@
   <!-- Header -->
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem">
     <div>
-      <h2 style="font-size:1.4rem;font-weight:700">My Portfolio</h2>
+      <h2 style="font-size:1.4rem;font-weight:700">Monitored Agents</h2>
       <p style="color:var(--text-muted);font-size:13px;margin-top:4px">
-        Agents you are following. VERITAS monitors them in real time.
+        Agents VERITAS is tracking. Trust scores update in real time. No execution.
       </p>
     </div>
     <a href="/static/agents.html" class="btn btn-primary" style="text-decoration:none">
-      + Subscribe to Agent
+      + Monitor Agent
     </a>
   </div>
 
   <!-- Summary Stats -->
   <div class="stats-row" id="summary-stats" style="display:none">
     <div class="stat-card">
-      <span class="label">Agents Followed</span>
+      <span class="label">Agents Monitored</span>
       <span class="value" id="s-count">0</span>
-      <span class="sub">active subscriptions</span>
-    </div>
-    <div class="stat-card">
-      <span class="label">Total Allocated</span>
-      <span class="value" id="s-allocated" style="font-size:1.4rem">$0</span>
-      <span class="sub">USDT committed</span>
+      <span class="sub">active monitoring</span>
     </div>
     <div class="stat-card">
       <span class="label">Combined PnL</span>
       <span class="value" id="s-pnl" style="font-size:1.4rem">$0</span>
-      <span class="sub">across all agents</span>
+      <span class="sub">observed performance</span>
     </div>
     <div class="stat-card">
       <span class="label">Avg Trust Score</span>
       <span class="value" id="s-trust">—</span>
       <span class="sub">portfolio health</span>
+    </div>
+    <div class="stat-card">
+      <span class="label">Active Violations</span>
+      <span class="value" id="s-violations" style="color:var(--flagged)">0</span>
+      <span class="sub">flagged agents</span>
     </div>
   </div>
 
@@ -66,13 +66,13 @@
 <!-- Unsubscribe confirm modal -->
 <div class="modal-overlay" id="unsub-modal">
   <div class="modal" style="max-width:360px">
-    <div class="modal-title">Unsubscribe?</div>
+    <div class="modal-title">Stop Monitoring?</div>
     <div class="modal-sub" id="unsub-name"></div>
     <p style="font-size:13px;color:var(--text-muted);margin-bottom:1.5rem">
-      This will remove the agent from your portfolio. Your Bitget account will stop copying their trades.
+      VERITAS will stop tracking this agent. You can re-add them at any time from the Agents page.
     </p>
     <div class="modal-actions">
-      <button class="btn btn-danger" id="unsub-confirm">Yes, Unsubscribe</button>
+      <button class="btn btn-danger" id="unsub-confirm">Yes, Stop Monitoring</button>
       <button class="btn btn-ghost" onclick="closeUnsub()">Cancel</button>
     </div>
   </div>
@@ -157,14 +157,14 @@ async function load() {
     }
 
     // Summary stats
-    const totalAllocated = subs.reduce((a, s) => a + s.allocated_amount, 0);
-    const totalPnl       = subs.reduce((a, s) => a + s.total_pnl, 0);
-    const avgTrust       = subs.reduce((a, s) => a + s.trust_score, 0) / subs.length;
+    const totalPnl    = subs.reduce((a, s) => a + (s.total_pnl || 0), 0);
+    const avgTrust    = subs.reduce((a, s) => a + (s.trust_score || 0), 0) / subs.length;
+    const totalViols  = subs.reduce((a, s) => a + (s.violations || 0), 0);
 
     document.getElementById('summary-stats').style.display = 'grid';
-    document.getElementById('s-count').textContent     = subs.length;
-    document.getElementById('s-allocated').textContent = `$${totalAllocated.toLocaleString()}`;
-    document.getElementById('s-trust').textContent     = avgTrust.toFixed(1);
+    document.getElementById('s-count').textContent      = subs.length;
+    document.getElementById('s-trust').textContent      = avgTrust.toFixed(1);
+    document.getElementById('s-violations').textContent = totalViols;
 
     const pnlEl = document.getElementById('s-pnl');
     pnlEl.textContent = `${totalPnl >= 0 ? '+' : ''}$${totalPnl.toFixed(2)}`;

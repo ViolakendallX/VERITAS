@@ -102,7 +102,11 @@ async def passport_detail(agent_id: str):
 
 
 @app.get("/api/allocation")
-async def get_allocation():
+async def get_capital_intelligence():
+    """
+    Read-only trust-score-based capital recommendations.
+    VERITAS recommends — users decide. No execution happens here.
+    """
     all_ts = db.get_all_trust_scores()
     agent_names = {a.id: a.name for a in db.get_all_agents()}
     alloc = allocation.recommend(all_ts, agent_names)
@@ -353,89 +357,59 @@ async def list_getagent_playbooks():
         raise HTTPException(status_code=503, detail=str(e))
 
 
-# ── subscriptions ─────────────────────────────────────────────────────────────
+# ── monitored agents ──────────────────────────────────────────────────────────
+# VERITAS monitors agents — no fund management, no execution.
 
-class SubscribeRequest(BaseModel):
-    agent_id:         str
-    agent_name:       str
-    allocated_amount: float
+class MonitorRequest(BaseModel):
+    agent_id:   str
+    agent_name: str
 
 
 @app.post("/api/subscriptions")
-async def subscribe(req: SubscribeRequest):
-    """Subscribe to an agent with an allocated amount."""
-    agent = db.get_agent(req.agent_id)
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
-    sub = db.subscribe(req.agent_id, req.agent_name, req.allocated_amount)
-    return {"subscribed": True, "subscription": _j(sub)}
+async def monitor_agent(req: MonitorRequest):
+    """Add an agent to the monitored list."""
+    sub = db.subscribe(req.agent_id, req.agent_name, 0)
+    return {"monitoring": True, "agent_id": req.agent_id}
 
 
 @app.delete("/api/subscriptions/{agent_id}")
-async def unsubscribe(agent_id: str):
-    """Unsubscribe from an agent."""
-    removed = db.unsubscribe(agent_id)
-    if not removed:
-        raise HTTPException(status_code=404, detail="Subscription not found")
-    return {"unsubscribed": True, "agent_id": agent_id}
+async def unmonitor_agent(agent_id: str):
+    """Remove an agent from the monitored list."""
+    db.unsubscribe(agent_id)
+    return {"unmonitored": True, "agent_id": agent_id}
 
 
 @app.get("/api/subscriptions")
-async def get_subscriptions():
-    """Get all subscriptions with full agent stats."""
-    subs = db.get_subscriptions()
+async def get_monitored():
+    """Return all monitored agents with live trust scores."""
+    subs   = db.get_subscriptions()
     result = []
     for sub in subs:
         ts     = db.get_trust_score(sub.agent_id)
         trades = db.get_trades_for_agent(sub.agent_id)
         viols  = db.get_violations_for_agent(sub.agent_id)
         acts   = db.get_activities_for_agent(sub.agent_id)
-
-        finished = [t for t in trades if t.pnl is not None]
+        finished  = [t for t in trades if t.pnl is not None]
         total_pnl = sum(t.pnl for t in finished)
         win_rate  = sum(1 for t in finished if t.pnl > 0) / len(finished) if finished else 0
-        last_act  = acts[0] if acts else None
-
         result.append({
-            "agent_id":         sub.agent_id,
-            "agent_name":       sub.agent_name,
-            "allocated_amount": sub.allocated_amount,
-            "subscribed_at":    sub.subscribed_at,
-            "trust_score":      ts.trust_score if ts else 0,
+            "agent_id":           sub.agent_id,
+            "agent_name":         sub.agent_name,
+            "monitored_since":    sub.subscribed_at,
+            "trust_score":        ts.trust_score if ts else 0,
             "reliability_rating": ts.reliability_rating if ts else "—",
-            "total_pnl":        round(total_pnl, 2),
-            "win_rate":         round(win_rate, 4),
-            "total_trades":     len(trades),
-            "violations":       len(viols),
-            "last_activity":    _j(last_act) if last_act else None,
+            "total_pnl":          round(total_pnl, 2),
+            "win_rate":           round(win_rate, 4),
+            "total_trades":       len(trades),
+            "violations":         len(viols),
+            "last_activity":      _j(acts[0]) if acts else None,
         })
-    return {"subscriptions": result}
+    return {"monitored": result}
 
 
 @app.get("/api/subscriptions/check/{agent_id}")
-async def check_subscription(agent_id: str):
+async def check_monitored(agent_id: str):
     return {"subscribed": db.is_subscribed(agent_id)}
-
-
-class AllocateRequest(BaseModel):
-    additional_amount: float
-
-
-@app.put("/api/subscriptions/{agent_id}/allocate")
-async def allocate_more(agent_id: str, req: AllocateRequest):
-    """Add more funds to an existing subscription."""
-    subs = db.get_subscriptions()
-    existing = next((s for s in subs if s.agent_id == agent_id), None)
-    if not existing:
-        raise HTTPException(status_code=404, detail="Subscription not found")
-    if req.additional_amount <= 0:
-        raise HTTPException(status_code=400, detail="Amount must be greater than 0")
-    new_total = existing.allocated_amount + req.additional_amount
-    updated = db.subscribe(agent_id, existing.agent_name, new_total)
-    return {"updated": True, "agent_id": agent_id,
-            "previous_amount": existing.allocated_amount,
-            "additional_amount": req.additional_amount,
-            "new_total": new_total}
 
 
 # ── webhook ───────────────────────────────────────────────────────────────────

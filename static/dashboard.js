@@ -91,8 +91,8 @@ async function loadAllocation() {
             </div>
             <span style="font-weight:700;color:${pctColor}">${r.recommended_pct.toFixed(1)}%</span>
           </div>
-          <div class="alloc-bar">
-            <div class="alloc-bar-fill" style="width:${barW}%;background:${pctColor}"></div>
+          <div class="intel-bar">
+            <div class="intel-bar-fill" style="width:${barW}%;background:${pctColor}"></div>
           </div>
           <div style="font-size:11px;color:var(--text-muted);margin-top:4px">${r.rationale}</div>
         </div>`;
