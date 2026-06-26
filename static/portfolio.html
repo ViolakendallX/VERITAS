@@ -6,6 +6,7 @@
   <title>VERITAS — My Portfolio</title>
   <link rel="stylesheet" href="/static/style.css" />
 <script src="/static/logo.js"></script>
+<script src="/static/subs.js"></script>
 </head>
 <body>
 <nav>
@@ -121,7 +122,7 @@ document.getElementById('unsub-modal').addEventListener('click', function(e) {
 document.getElementById('unsub-confirm').addEventListener('click', async () => {
   if (!unsubAgentId) return;
   try {
-    await fetch(`/api/subscriptions/${unsubAgentId}`, { method: 'DELETE' });
+    await unsubscribeFrom(unsubAgentId); // subs.js
     closeUnsub();
     toast('Unsubscribed successfully', 'info');
     load();
@@ -135,9 +136,7 @@ async function load() {
   wrap.innerHTML = '<div class="loading">Loading portfolio…</div>';
 
   try {
-    const r = await fetch('/api/subscriptions');
-    const d = await r.json();
-    const subs = d.subscriptions || [];
+    const subs = await getPortfolio(); // subs.js — merges localStorage + API trust scores
 
     if (!subs.length) {
       document.getElementById('summary-stats').style.display = 'none';

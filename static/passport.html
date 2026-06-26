@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script src="/static/logo.js"></script>
+<script src="/static/subs.js"></script>
 </head>
 <body>
 <nav>
@@ -46,14 +47,10 @@ async function load() {
   }
 
   try {
-    const [passportRes, subRes] = await Promise.all([
-      fetch(`/api/agents/${agentId}/passport`),
-      fetch(`/api/subscriptions/check/${agentId}`),
-    ]);
+    const passportRes = await fetch(`/api/agents/${agentId}/passport`);
     if (!passportRes.ok) throw new Error('not found');
     const p          = await passportRes.json();
-    const subData    = await subRes.json();
-    const subscribed = subData.subscribed || false;
+    const subscribed = isSubscribed(agentId); // subs.js — instant from localStorage
 
     document.title = `VERITAS — ${p.name}`;
     const color  = trustColor(p.trust_score);
@@ -276,12 +273,7 @@ document.getElementById('sub-confirm').addEventListener('click', async () => {
   btn.disabled    = true;
   btn.textContent = 'Subscribing…';
   try {
-    const r = await fetch('/api/subscriptions', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ agent_id: _agentId, agent_name: _agentName, allocated_amount: amount }),
-    });
-    if (!r.ok) throw new Error('API error');
+    await subscribeTo(_agentId, _agentName, amount); // subs.js
     closeSubscribeModal();
     window.location.href = '/static/portfolio.html';
   } catch {
@@ -308,13 +300,7 @@ document.getElementById('palloc-confirm').addEventListener('click', async () => 
   const btn = document.getElementById('palloc-confirm');
   btn.disabled = true; btn.textContent = 'Updating…';
   try {
-    const r = await fetch(`/api/subscriptions/${agentId}/allocate`, {
-      method:  'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ additional_amount: amount }),
-    });
-    if (!r.ok) throw new Error();
-    const d = await r.json();
+    const d = await allocateMore(agentId, amount); // subs.js
     document.getElementById('palloc-modal').style.display = 'none';
     alert(`Done! New total allocation: ${d.new_total} USDT`);
     window.location.reload();
@@ -328,14 +314,8 @@ document.getElementById('palloc-modal').addEventListener('click', function(e) {
 
 async function doUnsubscribe(agentId, agentName) {
   if (!confirm(`Unsubscribe from ${agentName}?`)) return;
-  try {
-    const r = await fetch(`/api/subscriptions/${agentId}`, { method: 'DELETE' });
-    if (!r.ok) throw new Error();
-    // Reload passport so button flips back to Subscribe
-    window.location.reload();
-  } catch {
-    alert('Failed to unsubscribe. Please try again.');
-  }
+  await unsubscribeFrom(agentId); // subs.js
+  window.location.reload();
 }
 </script>
 </body>

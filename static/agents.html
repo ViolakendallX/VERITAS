@@ -163,6 +163,7 @@
 </div>
 
 <script src="/static/logo.js"></script>
+<script src="/static/subs.js"></script>
 <div id="toast"></div>
 <script>
 function trustColor(s) {
@@ -227,14 +228,8 @@ document.getElementById('modal-subscribe-btn').addEventListener('click', async (
   btn.disabled = true;
   btn.textContent = 'Subscribing…';
   try {
-    const r = await fetch('/api/subscriptions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agent_id: currentAgentId, agent_name: currentAgentName, allocated_amount: amount }),
-    });
-    if (!r.ok) throw new Error('failed');
+      await subscribeTo(currentAgentId, currentAgentName, amount); // subs.js
     closeModal();
-    // Redirect to portfolio so user sees their subscription immediately
     window.location.href = '/static/portfolio.html';
   } catch(e) {
     toast('Failed to subscribe — make sure the server is running', 'error');
@@ -251,14 +246,10 @@ document.getElementById('modal').addEventListener('click', function(e) {
 async function load() {
   const grid = document.getElementById('agents-grid');
   try {
-    const [leaderRes, subRes] = await Promise.all([
-      fetch('/api/leaderboard'),
-      fetch('/api/subscriptions'),
-    ]);
+    const leaderRes     = await fetch('/api/leaderboard');
     const d             = await leaderRes.json();
-    const subData       = await subRes.json();
     const entries       = d.entries || [];
-    const subscribedIds = new Set((subData.subscriptions || []).map(s => s.agent_id));
+    const subscribedIds = getSubscribedIds(); // from subs.js — instant, no network
 
     if (!entries.length) {
       grid.innerHTML = '<div class="empty">No agents found.</div>';
@@ -341,11 +332,9 @@ async function load() {
 
 async function doUnsubscribeAgent(agentId, agentName) {
   if (!confirm(`Unsubscribe from ${agentName}?`)) return;
-  try {
-    await fetch(`/api/subscriptions/${agentId}`, { method: 'DELETE' });
-    toast(`Unsubscribed from ${agentName}`, 'info');
-    load();
-  } catch(e) { toast('Failed to unsubscribe', 'error'); }
+  await unsubscribeFrom(agentId); // subs.js
+  toast(`Unsubscribed from ${agentName}`, 'info');
+  load();
 }
 
 // ── Allocate More Modal ───────────────────────────────────────────────────────
@@ -370,13 +359,7 @@ document.getElementById('alloc-confirm').addEventListener('click', async () => {
   const btn = document.getElementById('alloc-confirm');
   btn.disabled = true; btn.textContent = 'Updating…';
   try {
-    const r = await fetch(`/api/subscriptions/${_allocId}/allocate`, {
-      method:  'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ additional_amount: amount }),
-    });
-    if (!r.ok) throw new Error();
-    const d = await r.json();
+    const d = await allocateMore(_allocId, amount); // subs.js
     closeAllocateModal();
     toast(`Added ${amount} USDT — new total: ${d.new_total} USDT`, 'success');
     load();
