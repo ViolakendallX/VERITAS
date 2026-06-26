@@ -108,34 +108,21 @@ def _j(obj: Any) -> Any:
 
 def _getagent_passport(agent_id: str) -> dict | None:
     """
-    Build a full passport dict from live GetAgent data when the agent
-    is not registered in the local DB (e.g. cold Vercel start).
-    Returns None if not the configured playbook or API unreachable.
+    Build a passport dict from live GetAgent data using only synchronous calls.
+    Called from an async endpoint but itself is synchronous — no event loop clash.
     """
-    from core.adapters.getagent_playbook import PLAYBOOK_ID, is_configured
-    from core.adapters.getagent_source   import GetAgentSource
+    from core.adapters.getagent_playbook import PLAYBOOK_ID, is_configured, fetch_playbook_data
+    from core.services.normalize         import normalize
     from core.services.scoring           import calculate_trust_score, reliability_rating
-    import asyncio
 
-    if not is_configured():
-        return None
-    # Only handle the configured playbook
-    if agent_id != PLAYBOOK_ID:
+    if not is_configured() or agent_id != PLAYBOOK_ID:
         return None
 
     try:
-        src    = GetAgentSource()
-        agents = asyncio.get_event_loop().run_until_complete(src.list_agents())
-        if not agents:
-            return None
-        snap  = agents[0]
-        score = snap.trust_score or calculate_trust_score(snap)
+        raw   = fetch_playbook_data()          # synchronous urllib call
+        snap  = normalize(raw)
+        score = calculate_trust_score(snap)
         now   = db.now_iso()
-
-        pnl_consistency     = round(snap.win_rate * 0.25, 2)
-        risk_management     = round(max(0.0, 25.0 - snap.max_drawdown * 10), 2)
-        strategy_discipline = 25.0
-        recovery_capability = 7.5
 
         return {
             "agent_id":            snap.id,
@@ -145,10 +132,10 @@ def _getagent_passport(agent_id: str) -> dict | None:
             "trust_score":         score,
             "stability_score":     85.0,
             "reliability_rating":  reliability_rating(score),
-            "pnl_consistency":     pnl_consistency,
-            "strategy_discipline": strategy_discipline,
-            "risk_management":     risk_management,
-            "recovery_capability": recovery_capability,
+            "pnl_consistency":     round(snap.win_rate * 0.25, 2),
+            "strategy_discipline": 25.0,
+            "risk_management":     round(max(0.0, 25.0 - snap.max_drawdown * 10), 2),
+            "recovery_capability": 7.5,
             "total_trades":        snap.total_trades,
             "verified_trades":     snap.total_trades,
             "win_rate":            round(snap.win_rate / 100, 4),

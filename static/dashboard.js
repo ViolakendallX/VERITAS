@@ -102,72 +102,7 @@ async function loadAllocation() {
   }
 }
 
-// ── Demo ────────────────────────────────────────────────────────────────────
-const demoLog  = document.getElementById('demo-log');
-const btnTrig  = document.getElementById('btn-trigger');
-const btnReset = document.getElementById('btn-reset');
-
-function logLine(msg, cls = 'info') {
-  const ts = new Date().toLocaleTimeString();
-  demoLog.innerHTML += `<div class="log-line"><span class="ts">[${ts}]</span> <span class="${cls}">${msg}</span></div>`;
-  demoLog.scrollTop = demoLog.scrollHeight;
-}
-
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
-
-btnTrig.addEventListener('click', async () => {
-  btnTrig.disabled = true;
-  demoLog.classList.add('visible');
-  demoLog.innerHTML = '';
-  logLine('Receiving trade event from Agent Alpha…', 'info');
-  await delay(600);
-  logLine('Event: BTCUSDT LONG | size=2000 | leverage=8x', 'warn');
-  await delay(500);
-  logLine('Running behavior verification…', 'info');
-  await delay(700);
-  try {
-    const d = await fetch('/api/demo/trigger-violation', { method: 'POST' }).then(r => r.json());
-    logLine(`Verification: ${d.verified ? 'VERIFIED' : 'UNVERIFIED'}`, d.verified ? 'ok' : 'err');
-    await delay(400);
-    logLine(`Reason: ${d.verification_reason}`, 'warn');
-    await delay(400);
-    for (const v of d.violations) {
-      logLine(`VIOLATION [${v.severity.toUpperCase()}] — ${v.type.replace(/_/g,' ')}: ${v.description}`, 'err');
-      await delay(300);
-    }
-    await delay(400);
-    const delta = d.score_delta;
-    logLine(`Trust: ${(d.trust_score_before||0).toFixed(1)} → ${d.trust_score_after.toFixed(1)}  (${delta >= 0 ? '+' : ''}${delta.toFixed(1)})`, delta < 0 ? 'err' : 'ok');
-    await delay(500);
-    logLine('Leaderboard reordering…', 'info');
-    await delay(400);
-    logLine('Allocation shifted — Alpha removed from portfolio.', 'warn');
-    await delay(300);
-    logLine('Violation permanently recorded to passport.', 'err');
-    await delay(500);
-    await Promise.all([loadStats(), loadLeaderboard(), loadAllocation()]);
-  } catch(e) {
-    logLine('Error: ' + e.message, 'err');
-  }
-  btnTrig.disabled = false;
-});
-
-btnReset.addEventListener('click', async () => {
-  btnReset.disabled = true;
-  demoLog.classList.add('visible');
-  demoLog.innerHTML = '';
-  logLine('Resetting demo to initial state…', 'info');
-  try {
-    await fetch('/api/demo/reset', { method: 'POST' });
-    await delay(400);
-    logLine('3 agents restored.', 'ok');
-    logLine('Ready — click Trigger Violation to run the demo.', 'info');
-    await Promise.all([loadStats(), loadLeaderboard(), loadAllocation()]);
-  } catch(e) {
-    logLine('Reset failed: ' + e.message, 'err');
-  }
-  btnReset.disabled = false;
-});
 
 // ── My Playbook Monitor ───────────────────────────────────────────────────────
 async function loadPlaybook() {
