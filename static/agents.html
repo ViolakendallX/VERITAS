@@ -228,9 +228,14 @@ document.getElementById('modal').addEventListener('click', function(e) {
 async function load() {
   const grid = document.getElementById('agents-grid');
   try {
-    const r = await fetch('/api/leaderboard');
-    const d = await r.json();
-    const entries = d.entries || [];
+    const [leaderRes, subRes] = await Promise.all([
+      fetch('/api/leaderboard'),
+      fetch('/api/subscriptions'),
+    ]);
+    const d             = await leaderRes.json();
+    const subData       = await subRes.json();
+    const entries       = d.entries || [];
+    const subscribedIds = new Set((subData.subscriptions || []).map(s => s.agent_id));
 
     if (!entries.length) {
       grid.innerHTML = '<div class="empty">No agents found.</div>';
@@ -239,14 +244,35 @@ async function load() {
 
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1rem';
     grid.innerHTML = entries.map(e => {
-      const color = trustColor(e.trust_score);
+      const color        = trustColor(e.trust_score);
+      const isSubscribed = subscribedIds.has(e.agent_id);
+
+      const actionBtns = isSubscribed ? `
+        <button class="btn btn-ghost" style="flex:1;justify-content:center;color:var(--elite);border-color:#00e67630"
+                onclick="openAllocateModal('${e.agent_id}','${e.name}')">
+          + Allocate More
+        </button>
+        <button class="btn btn-danger" style="flex:1;justify-content:center"
+                onclick="doUnsubscribeAgent('${e.agent_id}','${e.name}')">
+          Unsubscribe
+        </button>` : `
+        <button class="btn btn-primary" style="flex:1;justify-content:center"
+                onclick="openModal('${e.name}','${e.strategy_type}',${e.trust_score},'${e.reliability_rating}','${e.agent_id}')">
+          Subscribe
+        </button>
+        <a href="/static/passport.html?id=${e.agent_id}"
+           class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none">
+          Passport
+        </a>`;
+
       return `
-        <div class="card"
-             style="cursor:pointer"
-             onmouseover="this.style.borderColor='var(--accent)'"
-             onmouseout="this.style.borderColor='var(--border)'"
+        <div class="card" style="cursor:pointer;border-color:${isSubscribed ? '#00e67630' : 'var(--border)'}"
+             onmouseover="this.style.borderColor='${isSubscribed ? 'var(--elite)' : 'var(--accent)'}'"
+             onmouseout="this.style.borderColor='${isSubscribed ? '#00e67630' : 'var(--border)'}'"
              onclick="location.href='/static/passport.html?id=${e.agent_id}'">
           <div class="card-body">
+            ${isSubscribed ? `<div style="font-size:10px;color:var(--elite);font-weight:700;
+                letter-spacing:0.08em;margin-bottom:0.75rem">✓ SUBSCRIBED</div>` : ''}
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem">
               <div>
                 <div style="font-weight:700;font-size:1rem">${e.name}</div>
@@ -259,9 +285,7 @@ async function load() {
                 <div style="font-size:10px;color:var(--text-muted);margin-top:2px">TRUST SCORE</div>
               </div>
             </div>
-
             <div style="margin-bottom:0.75rem">${ratingBadge(e.reliability_rating)}</div>
-
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;font-size:13px;margin-bottom:1rem">
               <div>
                 <div style="color:var(--text-muted);font-size:11px">Win Rate</div>
@@ -280,27 +304,92 @@ async function load() {
                 <div style="font-weight:600;color:${e.violation_count > 0 ? 'var(--flagged)' : 'var(--text-muted)'}">${e.violation_count}</div>
               </div>
             </div>
-
             <div style="display:flex;gap:0.5rem;padding-top:0.75rem;border-top:1px solid var(--border)"
                  onclick="event.stopPropagation()">
-              <button class="btn btn-primary" style="flex:1;justify-content:center"
-                      onclick="openModal('${e.name}','${e.strategy_type}',${e.trust_score},'${e.reliability_rating}','${e.agent_id}')">
-                Subscribe
-              </button>
-              <a href="/static/passport.html?id=${e.agent_id}"
-                 class="btn btn-ghost" style="flex:1;justify-content:center;text-decoration:none">
-                Passport
-              </a>
+              ${actionBtns}
             </div>
           </div>
         </div>`;
     }).join('');
   } catch(err) {
-    grid.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not connect to server. Make sure python server.py is running.</div>';
+    grid.innerHTML = '<div class="empty" style="color:var(--flagged)">Could not connect to server.</div>';
   }
 }
 
+async function doUnsubscribeAgent(agentId, agentName) {
+  if (!confirm(`Unsubscribe from ${agentName}?`)) return;
+  try {
+    await fetch(`/api/subscriptions/${agentId}`, { method: 'DELETE' });
+    toast(`Unsubscribed from ${agentName}`, 'info');
+    load();
+  } catch(e) { toast('Failed to unsubscribe', 'error'); }
+}
+
+// ── Allocate More Modal ───────────────────────────────────────────────────────
+let _allocId = null, _allocName = null;
+
+function openAllocateModal(agentId, agentName) {
+  _allocId   = agentId;
+  _allocName = agentName;
+  document.getElementById('alloc-title').textContent = `Allocate More to ${agentName}`;
+  document.getElementById('alloc-amount').value = 100;
+  document.getElementById('alloc-modal').style.display = 'flex';
+}
+
+function closeAllocateModal() {
+  document.getElementById('alloc-modal').style.display = 'none';
+  _allocId = null;
+}
+
+document.getElementById('alloc-confirm').addEventListener('click', async () => {
+  const amount = parseFloat(document.getElementById('alloc-amount').value);
+  if (!amount || amount <= 0 || !_allocId) return;
+  const btn = document.getElementById('alloc-confirm');
+  btn.disabled = true; btn.textContent = 'Updating…';
+  try {
+    const r = await fetch(`/api/subscriptions/${_allocId}/allocate`, {
+      method:  'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ additional_amount: amount }),
+    });
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    closeAllocateModal();
+    toast(`Added ${amount} USDT — new total: ${d.new_total} USDT`, 'success');
+    load();
+  } catch(e) { toast('Failed to allocate', 'error'); }
+  btn.disabled = false; btn.textContent = 'Confirm';
+});
+
+document.getElementById('alloc-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeAllocateModal();
+});
+
 load();
 </script>
+
+<!-- Allocate More Modal -->
+<div id="alloc-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);
+     z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#080808;border:1px solid #1a2a1a;border-radius:16px;
+              padding:2rem;max-width:400px;width:90%">
+    <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.5rem" id="alloc-title">Allocate More</div>
+    <div style="font-size:13px;color:#6b7a6b;margin-bottom:1.25rem">
+      Add more USDT to your existing allocation for this agent.
+    </div>
+    <label style="font-size:11px;color:#6b7a6b;letter-spacing:0.06em;text-transform:uppercase">
+      Additional Amount (USDT)
+    </label>
+    <input id="alloc-amount" type="number" min="1" value="100"
+           style="width:100%;margin-top:6px;margin-bottom:1.25rem;padding:10px 14px;
+                  border-radius:8px;background:#000;border:1px solid #1a2a1a;
+                  color:#f0f0f0;font-size:14px" />
+    <div style="display:flex;gap:0.75rem">
+      <button id="alloc-confirm" class="btn btn-primary" style="flex:1;justify-content:center">Confirm</button>
+      <button class="btn btn-ghost" onclick="closeAllocateModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>

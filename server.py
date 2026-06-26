@@ -376,6 +376,27 @@ async def check_subscription(agent_id: str):
     return {"subscribed": db.is_subscribed(agent_id)}
 
 
+class AllocateRequest(BaseModel):
+    additional_amount: float
+
+
+@app.put("/api/subscriptions/{agent_id}/allocate")
+async def allocate_more(agent_id: str, req: AllocateRequest):
+    """Add more funds to an existing subscription."""
+    subs = db.get_subscriptions()
+    existing = next((s for s in subs if s.agent_id == agent_id), None)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+    if req.additional_amount <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be greater than 0")
+    new_total = existing.allocated_amount + req.additional_amount
+    updated = db.subscribe(agent_id, existing.agent_name, new_total)
+    return {"updated": True, "agent_id": agent_id,
+            "previous_amount": existing.allocated_amount,
+            "additional_amount": req.additional_amount,
+            "new_total": new_total}
+
+
 # ── webhook ───────────────────────────────────────────────────────────────────
 #
 # GetAgent (or any trading platform) POSTs trade events here.

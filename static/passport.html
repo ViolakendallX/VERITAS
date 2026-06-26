@@ -98,11 +98,15 @@ async function load() {
             </div>
             <div style="margin-top:1.25rem;display:flex;gap:0.75rem">
               ${subscribed
-                ? `<button class="btn btn-danger" onclick="doUnsubscribe('${p.agent_id}','${p.name}')">
+                ? `<button class="btn btn-ghost" style="color:var(--elite);border-color:#00e67630"
+                     onclick="openPassportAllocate('${p.agent_id}','${p.name}')">
+                     + Allocate More
+                   </button>
+                   <button class="btn btn-danger" onclick="doUnsubscribe('${p.agent_id}','${p.name}')">
                      Unsubscribe
                    </button>
                    <a href="/static/portfolio.html" class="btn btn-ghost" style="text-decoration:none">
-                     View in Portfolio
+                     Portfolio
                    </a>`
                 : `<button class="btn btn-primary" onclick="openSubscribeModal('${p.agent_id}','${p.name}',${p.trust_score},'${p.reliability_rating}')">
                      Subscribe
@@ -213,6 +217,30 @@ load();
   </div>
 </div>
 
+<!-- Allocate More Modal -->
+<div id="palloc-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);
+     z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#080808;border:1px solid #1a2a1a;border-radius:16px;
+              padding:2rem;max-width:400px;width:90%">
+    <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.5rem" id="palloc-title">Allocate More</div>
+    <div style="font-size:13px;color:#6b7a6b;margin-bottom:1.25rem">
+      Add more USDT to your existing allocation.
+    </div>
+    <input type="hidden" id="palloc-id" />
+    <label style="font-size:11px;color:#6b7a6b;letter-spacing:0.06em;text-transform:uppercase">
+      Additional Amount (USDT)
+    </label>
+    <input id="palloc-amount" type="number" min="1" value="100"
+           style="width:100%;margin-top:6px;margin-bottom:1.25rem;padding:10px 14px;
+                  border-radius:8px;background:#000;border:1px solid #1a2a1a;
+                  color:#f0f0f0;font-size:14px" />
+    <div style="display:flex;gap:0.75rem">
+      <button id="palloc-confirm" class="btn btn-primary" style="flex:1;justify-content:center">Confirm</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('palloc-modal').style.display='none'">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -264,6 +292,38 @@ document.getElementById('sub-confirm').addEventListener('click', async () => {
 
 document.getElementById('sub-modal').addEventListener('click', function(e) {
   if (e.target === this) closeSubscribeModal();
+});
+
+function openPassportAllocate(agentId, agentName) {
+  document.getElementById('palloc-title').textContent = `Allocate More to ${agentName}`;
+  document.getElementById('palloc-id').value    = agentId;
+  document.getElementById('palloc-amount').value = 100;
+  document.getElementById('palloc-modal').style.display = 'flex';
+}
+
+document.getElementById('palloc-confirm').addEventListener('click', async () => {
+  const agentId = document.getElementById('palloc-id').value;
+  const amount  = parseFloat(document.getElementById('palloc-amount').value);
+  if (!amount || amount <= 0) return;
+  const btn = document.getElementById('palloc-confirm');
+  btn.disabled = true; btn.textContent = 'Updating…';
+  try {
+    const r = await fetch(`/api/subscriptions/${agentId}/allocate`, {
+      method:  'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ additional_amount: amount }),
+    });
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    document.getElementById('palloc-modal').style.display = 'none';
+    alert(`Done! New total allocation: ${d.new_total} USDT`);
+    window.location.reload();
+  } catch(e) { alert('Failed to allocate. Try again.'); }
+  btn.disabled = false; btn.textContent = 'Confirm';
+});
+
+document.getElementById('palloc-modal').addEventListener('click', function(e) {
+  if (e.target === this) this.style.display = 'none';
 });
 
 async function doUnsubscribe(agentId, agentName) {
