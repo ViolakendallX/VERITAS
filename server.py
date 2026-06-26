@@ -289,6 +289,26 @@ async def get_agent_activities(agent_id: str):
     return {"activities": _j(activities)}
 
 
+# ── Playbook Monitor ─────────────────────────────────────────────────────────
+
+@app.get("/api/monitor")
+async def monitor_endpoint():
+    """
+    Fetch, normalise, and score the configured GetAgent playbook.
+    Returns trust score, risk, PnL, and allocation recommendation.
+    VERITAS observes only — no execution.
+
+    Requires env vars: GETAGENT_PLAYBOOK_ID, GETAGENT_API_KEY (optional)
+    """
+    from core.services.monitor import monitor_playbook
+    try:
+        return await monitor_playbook()
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Monitor error: {e}")
+
+
 # ── V2 Monitoring API ────────────────────────────────────────────────────────
 # VERITAS observes only — no trade execution, no wallet management.
 

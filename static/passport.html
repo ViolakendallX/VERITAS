@@ -6,8 +6,8 @@
   <title>VERITAS — Passport</title>
   <link rel="stylesheet" href="/static/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="/static/logo.js"></script>
-<script src="/static/subs.js"></script>
+  <script src="/static/logo.js"></script>
+  <script src="/static/subs.js"></script>
 </head>
 <body>
 <nav>
@@ -15,7 +15,7 @@
   <div class="nav-links">
     <a href="/static/index.html">Dashboard</a>
     <a href="/static/agents.html" class="active">Agents</a>
-    <a href="/static/portfolio.html">My Portfolio</a>
+    <a href="/static/portfolio.html">Monitored</a>
     <a href="/static/activities.html">Activity Log</a>
   </div>
 </nav>
@@ -25,6 +25,8 @@
   <div id="content"><div class="loading">Loading passport…</div></div>
 </div>
 
+<div id="toast"></div>
+
 <script>
 function trustColor(s) {
   if (s >= 90) return 'var(--elite)';
@@ -33,8 +35,40 @@ function trustColor(s) {
   if (s >= 40) return 'var(--cautious)';
   return 'var(--flagged)';
 }
-function ratingBadge(r) { return `<span class="rating ${r}">${r}</span>`; }
+function ratingBadge(r)   { return `<span class="rating ${r}">${r}</span>`; }
 function severityBadge(s) { return `<span class="severity ${s}">${s}</span>`; }
+
+let toastTimer;
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3000);
+}
+
+// ── Direct monitor toggle — same as agents page, no modal ────────────────────
+
+async function startMonitoring(agentId, agentName) {
+  const btn = document.getElementById('passport-monitor-btn');
+  if (!btn) return;
+  btn.disabled    = true;
+  btn.textContent = 'Monitoring...';
+
+  await subscribeTo(agentId, agentName); // subs.js
+
+  toast(`Now monitoring ${agentName}`, 'success');
+  // Reload to flip button state
+  load();
+}
+
+async function stopMonitoring(agentId, agentName) {
+  await unsubscribeFrom(agentId); // subs.js
+  toast(`Stopped monitoring ${agentName}`, 'info');
+  load();
+}
+
+// ── Passport loader ───────────────────────────────────────────────────────────
 
 async function load() {
   const params  = new URLSearchParams(location.search);
@@ -50,12 +84,33 @@ async function load() {
     const passportRes = await fetch(`/api/agents/${agentId}/passport`);
     if (!passportRes.ok) throw new Error('not found');
     const p          = await passportRes.json();
-    const subscribed = isSubscribed(agentId); // subs.js — instant from localStorage
+    const monitored  = isSubscribed(agentId); // subs.js — instant from localStorage
 
     document.title = `VERITAS — ${p.name}`;
     const color  = trustColor(p.trust_score);
     const vs     = p.violation_summary || {};
     const pnlCls = p.total_pnl >= 0 ? 'pnl-pos' : 'pnl-neg';
+
+    // Monitor / Stop buttons — identical behaviour to agents page
+    const monitorBtns = monitored ? `
+      <button class="btn" style="background:transparent;color:var(--elite);
+              border:1px solid #00e67630;font-weight:700;cursor:default" disabled>
+        ✓ Monitoring
+      </button>
+      <button class="btn btn-danger"
+              onclick="stopMonitoring('${p.agent_id}','${p.name}')">
+        Stop Monitoring
+      </button>
+      <a href="/static/portfolio.html" class="btn btn-ghost" style="text-decoration:none">
+        Monitored Agents
+      </a>` : `
+      <button id="passport-monitor-btn" class="btn btn-primary"
+              onclick="startMonitoring('${p.agent_id}','${p.name}')">
+        Monitor Agent
+      </button>
+      <a href="/static/portfolio.html" class="btn btn-ghost" style="text-decoration:none">
+        Monitored
+      </a>`;
 
     const scoreRows = [
       ['PnL Consistency',     p.pnl_consistency,     25],
@@ -93,21 +148,8 @@ async function load() {
               <span class="severity medium">${vs.medium||0} Med</span>
               <span class="severity high">${vs.high||0} High</span>
             </div>
-            <div style="margin-top:1.25rem;display:flex;gap:0.75rem">
-              ${subscribed
-                ? `<button class="btn btn-danger" onclick="doUnsubscribe('${p.agent_id}','${p.name}')">
-                     Unmonitor
-                   </button>
-                   <a href="/static/portfolio.html" class="btn btn-ghost" style="text-decoration:none">
-                     Monitored Agents
-                   </a>`
-                : `<button class="btn btn-primary" onclick="openSubscribeModal('${p.agent_id}','${p.name}',${p.trust_score},'${p.reliability_rating}')">
-                     Subscribe
-                   </button>
-                   <a href="/static/portfolio.html" class="btn btn-ghost" style="text-decoration:none">
-                     My Portfolio
-                   </a>`
-              }
+            <div style="margin-top:1.25rem;display:flex;gap:0.75rem;flex-wrap:wrap">
+              ${monitorBtns}
             </div>
           </div>
           <div class="trust-score-big">
@@ -153,7 +195,7 @@ async function load() {
         </table>
       </div>` : ''}`;
 
-    // Chart
+    // Trust history chart
     const history = p.trust_history || [];
     if (history.length) {
       new Chart(document.getElementById('chart'), {
@@ -182,89 +224,6 @@ async function load() {
 }
 
 load();
-</script>
-
-<!-- Subscribe Modal — must be in DOM before the script that references it -->
-<div id="sub-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);
-     z-index:1000;align-items:center;justify-content:center">
-  <div style="background:#080808;border:1px solid #1a2a1a;border-radius:16px;
-              padding:2rem;max-width:420px;width:90%">
-    <div style="font-size:1.1rem;font-weight:700;margin-bottom:0.5rem" id="sub-title">Subscribe</div>
-    <div style="margin-bottom:1rem" id="sub-trust"></div>
-    <div style="font-size:13px;color:#6b7a6b;margin-bottom:1.25rem">
-      Set your allocation — VERITAS will track this agent's trust score and alert you to any violations.
-    </div>
-    <label style="font-size:11px;color:#6b7a6b;letter-spacing:0.06em;text-transform:uppercase">
-      Allocation Amount (USDT)
-    </label>
-    <input id="sub-amount" type="number" min="1" value="100"
-           style="width:100%;margin-top:6px;margin-bottom:1.25rem;padding:10px 14px;
-                  border-radius:8px;background:#000;border:1px solid #1a2a1a;
-                  color:#f0f0f0;font-size:14px" />
-    <div style="display:flex;gap:0.75rem">
-      <button id="sub-confirm" class="btn btn-primary" style="flex:1;justify-content:center">
-        Confirm Subscribe
-      </button>
-      <button class="btn btn-ghost" onclick="closeSubscribeModal()">Cancel</button>
-    </div>
-  </div>
-</div>
-
-
-<div id="toast"></div>
-
-<script>
-// Modal is now in the DOM — safe to attach listeners
-let _agentId = null, _agentName = null;
-
-function openSubscribeModal(agentId, agentName, trustScore, rating) {
-  _agentId   = agentId;
-  _agentName = agentName;
-  const color = trustScore >= 90 ? 'var(--elite)'
-              : trustScore >= 75 ? 'var(--trusted)'
-              : trustScore >= 60 ? 'var(--developing)'
-              : trustScore >= 40 ? 'var(--cautious)' : 'var(--flagged)';
-  document.getElementById('sub-title').textContent = `Subscribe to ${agentName}`;
-  document.getElementById('sub-amount').value      = 100;
-  document.getElementById('sub-trust').innerHTML   =
-    `<span style="background:${color}18;color:${color};padding:3px 12px;border-radius:20px;
-                  font-size:11px;font-weight:700;border:1px solid ${color}30">
-       Trust Score ${trustScore.toFixed(1)} &nbsp;·&nbsp; ${rating}
-     </span>`;
-  document.getElementById('sub-modal').style.display = 'flex';
-}
-
-function closeSubscribeModal() {
-  document.getElementById('sub-modal').style.display = 'none';
-  _agentId = null;
-}
-
-document.getElementById('sub-confirm').addEventListener('click', async () => {
-  const amount = parseFloat(document.getElementById('sub-amount').value);
-  if (!amount || amount <= 0 || !_agentId) return;
-  const btn = document.getElementById('sub-confirm');
-  btn.disabled    = true;
-  btn.textContent = 'Subscribing…';
-  try {
-    await subscribeTo(_agentId, _agentName); // subs.js — no amount
-    closeSubscribeModal();
-    window.location.href = '/static/portfolio.html';
-  } catch {
-    btn.textContent = 'Failed — try again';
-    btn.disabled    = false;
-  }
-});
-
-document.getElementById('sub-modal').addEventListener('click', function(e) {
-  if (e.target === this) closeSubscribeModal();
-});
-
-
-async function doUnsubscribe(agentId, agentName) {
-  if (!confirm(`Unsubscribe from ${agentName}?`)) return;
-  await unsubscribeFrom(agentId); // subs.js
-  window.location.reload();
-}
 </script>
 </body>
 </html>
