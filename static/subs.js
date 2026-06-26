@@ -90,30 +90,43 @@ async function allocateMore(agentId, additionalAmount) {
   return { previous_amount: prev, additional_amount: additionalAmount, new_total: newTotal };
 }
 
-/** Fetch full portfolio data — merges API trust scores with local subscriptions */
+/** Fetch full portfolio data — merges leaderboard trust scores with local subscriptions */
 async function getPortfolio() {
   const localSubs = _getLocal();
   if (!localSubs.length) return [];
 
-  // Get trust scores and stats from API for each subscribed agent
   try {
-    const r    = await fetch('/api/subscriptions');
-    const d    = await r.json();
-    const api  = d.subscriptions || [];
-    const map  = Object.fromEntries(api.map(s => [s.agent_id, s]));
+    // Leaderboard always has live trust scores, win rates, PnL — seeded on every startup
+    const [leaderRes, actRes] = await Promise.all([
+      fetch('/api/leaderboard'),
+      fetch('/api/events/recent'),
+    ]);
+    const leaderData   = await leaderRes.json();
+    const actData      = await actRes.json();
+    const entries      = leaderData.entries || [];
+    const activities   = actData.events    || [];
 
-    return localSubs.map(local => ({
-      ...local,
-      trust_score:        map[local.agent_id]?.trust_score        ?? 0,
-      reliability_rating: map[local.agent_id]?.reliability_rating ?? '—',
-      total_pnl:          map[local.agent_id]?.total_pnl          ?? 0,
-      win_rate:           map[local.agent_id]?.win_rate           ?? 0,
-      total_trades:       map[local.agent_id]?.total_trades       ?? 0,
-      violations:         map[local.agent_id]?.violations         ?? 0,
-      last_activity:      map[local.agent_id]?.last_activity      ?? null,
-    }));
+    // Build lookup maps
+    const leaderMap = Object.fromEntries(entries.map(e => [e.agent_id, e]));
+    const actMap    = {};
+    for (const a of activities) {
+      if (!actMap[a.agent_id]) actMap[a.agent_id] = a; // most recent per agent
+    }
+
+    return localSubs.map(local => {
+      const entry = leaderMap[local.agent_id] || {};
+      return {
+        ...local,
+        trust_score:        entry.trust_score         ?? 0,
+        reliability_rating: entry.reliability_rating  ?? '—',
+        total_pnl:          entry.total_pnl           ?? 0,
+        win_rate:           entry.win_rate            ?? 0,
+        total_trades:       entry.total_trades        ?? 0,
+        violations:         entry.violation_count     ?? 0,
+        last_activity:      actMap[local.agent_id]    ?? null,
+      };
+    });
   } catch(e) {
-    // API unreachable — return local data with zeros
     return localSubs.map(s => ({
       ...s,
       trust_score: 0, reliability_rating: '—',
