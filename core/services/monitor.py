@@ -11,23 +11,26 @@ from core.services.scoring           import calculate_trust_score, reliability_r
 
 async def monitor_playbook() -> dict:
     """
-    Full pipeline for a single GetAgent playbook:
-      fetch → normalize → score → return
+    Full pipeline: fetch → normalize → score → return dashboard-ready dict.
+    All fields are guaranteed to be present (never undefined in JS).
     """
     if not is_configured():
-        return {
-            "status":  "not_configured",
-            "message": "Set GETAGENT_PLAYBOOK_ID and GETAGENT_API_KEY environment variables",
-        }
+        return {"status": "not_configured"}
 
     raw   = fetch_playbook_data()
     agent = normalize(raw)
     score = calculate_trust_score(agent)
     data  = asdict(agent)
-    data.update({
-        "trust_score":               score,
-        "reliability_rating":        reliability_rating(score),
-        "recommended_allocation":    allocate_capital(score),
-        "status":                    "live",
-    })
+
+    # Ensure every dashboard field is typed correctly — no None values
+    data["pnl"]                    = float(data.get("pnl") or 0)
+    data["win_rate"]               = float(data.get("win_rate") or 0)
+    data["total_trades"]           = int(data.get("total_trades") or 0)
+    data["max_drawdown"]           = float(data.get("max_drawdown") or 0)
+    data["risk_level"]             = int(data.get("risk_level") or 0)
+    data["sharpe_ratio"]           = float(data["sharpe_ratio"]) if data.get("sharpe_ratio") else None
+    data["trust_score"]            = score
+    data["reliability_rating"]     = reliability_rating(score)
+    data["recommended_allocation"] = allocate_capital(score)
+    data["status"]                 = "live"
     return data

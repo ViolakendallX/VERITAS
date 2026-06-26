@@ -171,6 +171,7 @@ btnReset.addEventListener('click', async () => {
 
 // ── My Playbook Monitor ───────────────────────────────────────────────────────
 async function loadPlaybook() {
+  const card = document.getElementById('playbook-card');
   const body = document.getElementById('playbook-body');
   try {
     const r = await fetch('/api/monitor');
@@ -181,58 +182,68 @@ async function loadPlaybook() {
         <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
           <div style="font-size:1.5rem">🔌</div>
           <div>
-            <div style="font-size:13px;color:var(--text-muted)">${d.message}</div>
-            <div style="font-size:11px;color:var(--text-dim);margin-top:4px">
-              Add <code style="color:var(--accent)">GETAGENT_PLAYBOOK_ID</code> to Vercel environment variables to connect your playbook.
-            </div>
+            <div style="font-size:13px;color:var(--text-muted)">Add <code style="color:var(--accent)">GETAGENT_PLAYBOOK_ID</code> and <code style="color:var(--accent)">GETAGENT_API_KEY</code> to your Vercel environment variables to connect your live playbook.</div>
           </div>
         </div>`;
       return;
     }
 
-    const scoreColor = d.trust_score >= 75 ? 'var(--elite)' : d.trust_score >= 60 ? 'var(--developing)' : 'var(--flagged)';
-    const pnlColor   = d.pnl >= 0 ? 'var(--elite)' : 'var(--flagged)';
+    const trust      = Number(d.trust_score) || 0;
+    const pnl        = Number(d.pnl)         || 0;
+    const winRate    = Number(d.win_rate)     || 0;
+    const trades     = Number(d.total_trades) || 0;
+    const drawdown   = Number(d.max_drawdown) || 0;
+    const riskLvl    = Number(d.risk_level)   || 0;
+    const sharpe     = d.sharpe_ratio ? Number(d.sharpe_ratio) : null;
+    const rating     = d.reliability_rating   || '—';
+    const alloc      = d.recommended_allocation || '—';
+    const agentName  = d.name                 || 'My Playbook';
+    const agentId    = d.id                   || '';
+
+    const scoreColor = trust >= 75 ? 'var(--elite)' : trust >= 60 ? 'var(--developing)' : 'var(--flagged)';
+    const pnlColor   = pnl  >= 0  ? 'var(--elite)' : 'var(--flagged)';
 
     body.innerHTML = `
-      <div style="display:grid;grid-template-columns:auto 1fr;gap:1.5rem;align-items:start">
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:1.5rem;align-items:start;flex-wrap:wrap">
         <div style="text-align:center;background:#050f05;border:1px solid #1a3a1a;
                     border-radius:10px;padding:1rem 1.5rem;min-width:110px">
-          <div style="font-size:2.5rem;font-weight:800;color:${scoreColor};line-height:1">${d.trust_score}</div>
+          <div style="font-size:2.5rem;font-weight:800;color:${scoreColor};line-height:1">${trust}</div>
           <div style="font-size:9px;color:var(--text-muted);letter-spacing:0.1em;margin-top:4px">TRUST SCORE</div>
-          <div style="margin-top:8px"><span class="rating ${d.reliability_rating}">${d.reliability_rating}</span></div>
+          <div style="margin-top:8px"><span class="rating ${rating}">${rating}</span></div>
         </div>
         <div>
-          <div style="font-weight:700;font-size:1.1rem;margin-bottom:0.5rem">${d.name}</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0.75rem;margin-top:0.75rem">
-            <div>
-              <div style="font-size:10px;color:var(--text-muted)">PnL</div>
-              <div style="font-weight:700;color:${pnlColor}">${d.pnl >= 0 ? '+' : ''}${d.pnl?.toFixed(2) ?? '—'}%</div>
-            </div>
-            <div>
-              <div style="font-size:10px;color:var(--text-muted)">Win Rate</div>
-              <div style="font-weight:700">${d.win_rate?.toFixed(1) ?? '—'}%</div>
-            </div>
-            <div>
-              <div style="font-size:10px;color:var(--text-muted)">Total Trades</div>
-              <div style="font-weight:700">${d.total_trades ?? '—'}</div>
-            </div>
-            <div>
-              <div style="font-size:10px;color:var(--text-muted)">Risk Level</div>
-              <div style="font-weight:700">${d.risk_level ?? '—'}/10</div>
-            </div>
-            <div>
-              <div style="font-size:10px;color:var(--text-muted)">Max Drawdown</div>
-              <div style="font-weight:700">${d.max_drawdown?.toFixed(1) ?? '—'}%</div>
-            </div>
-            <div>
-              <div style="font-size:10px;color:var(--text-muted)">Recommended</div>
-              <div style="font-weight:700;color:var(--elite)">${d.recommended_allocation ?? '—'}</div>
-            </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:0.75rem">
+            <span style="font-weight:700;font-size:1.1rem">${agentName}</span>
+            <span style="font-size:10px;color:var(--accent);font-weight:700;background:var(--accent-dim);
+                         padding:2px 8px;border-radius:20px">MY PLAYBOOK</span>
           </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:0.75rem">
+            <div><div style="font-size:10px;color:var(--text-muted)">Return</div>
+              <div style="font-weight:700;color:${pnlColor}">${pnl >= 0 ? '+' : ''}${pnl.toFixed(3)}%</div></div>
+            <div><div style="font-size:10px;color:var(--text-muted)">Win Rate</div>
+              <div style="font-weight:700">${winRate.toFixed(1)}%</div></div>
+            <div><div style="font-size:10px;color:var(--text-muted)">Total Trades</div>
+              <div style="font-weight:700">${trades}</div></div>
+            <div><div style="font-size:10px;color:var(--text-muted)">Max Drawdown</div>
+              <div style="font-weight:700">${drawdown.toFixed(3)}%</div></div>
+            ${sharpe !== null ? `<div><div style="font-size:10px;color:var(--text-muted)">Sharpe</div>
+              <div style="font-weight:700">${sharpe.toFixed(2)}</div></div>` : ''}
+            <div><div style="font-size:10px;color:var(--text-muted)">Risk Level</div>
+              <div style="font-weight:700">${riskLvl}/10</div></div>
+            <div><div style="font-size:10px;color:var(--text-muted)">Recommended</div>
+              <div style="font-weight:700;color:var(--elite)">${alloc}</div></div>
+          </div>
+          ${agentId ? `
+          <div style="margin-top:1rem;display:flex;gap:0.5rem">
+            <a href="/static/passport.html?id=${agentId}" class="btn btn-ghost"
+               style="font-size:12px;padding:6px 12px;text-decoration:none">View Passport</a>
+            <a href="/static/agents.html" class="btn btn-primary"
+               style="font-size:12px;padding:6px 12px;text-decoration:none">Monitor</a>
+          </div>` : ''}
         </div>
       </div>`;
   } catch(e) {
-    document.getElementById('playbook-card').style.display = 'none';
+    if (card) card.style.display = 'none';
   }
 }
 

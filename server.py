@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI):
     db.init_db()
     if not db.get_all_agents():
         _seed()
+    _register_real_playbook()   # always refresh real playbook data on startup
     yield
 
 
@@ -42,6 +43,58 @@ app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
 def _seed() -> None:
     from demo.scenario import seed_database
     seed_database()
+
+
+def _register_real_playbook() -> None:
+    """
+    Fetch the live GetAgent playbook and register it as a first-class
+    VERITAS agent — appears in leaderboard, passport, agents page,
+    and can be monitored just like demo agents.
+    """
+    try:
+        from core.adapters.getagent_playbook import fetch_playbook_data, is_configured
+        from core.services.normalize         import normalize
+        from core.services.scoring           import calculate_trust_score, reliability_rating
+
+        if not is_configured():
+            return
+
+        raw        = fetch_playbook_data()
+        snap       = normalize(raw)
+
+        agent = db.Agent(
+            id=snap.id,
+            name=snap.name,
+            strategy_type=snap.strategy_type,
+            declared_leverage_limit=5.0,
+            declared_position_limit=1000.0,
+            declared_max_drawdown=round(snap.max_drawdown / 100, 4),
+            risk_limit=1000.0,
+            created_at=db.now_iso(),
+        )
+        db.insert_agent(agent)
+
+        score = calculate_trust_score(snap)
+        ts = db.TrustScore(
+            agent_id=snap.id,
+            trust_score=score,
+            stability_score=85.0,
+            reliability_rating=reliability_rating(score),
+            pnl_consistency=round(snap.win_rate * 0.25, 2),
+            strategy_discipline=25.0,
+            risk_management=round(max(0.0, 25.0 - snap.max_drawdown * 10), 2),
+            recovery_capability=7.5,
+            updated_at=db.now_iso(),
+        )
+        db.upsert_trust_score(ts)
+        db.append_trust_history(db.TrustScoreHistory(
+            agent_id=snap.id,
+            trust_score=score,
+            reason="live GetAgent backtest data",
+            timestamp=db.now_iso(),
+        ))
+    except Exception:
+        pass   # never crash the server if GetAgent is unreachable
 
 
 def _j(obj: Any) -> Any:
