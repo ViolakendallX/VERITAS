@@ -64,6 +64,24 @@
 
   <a href="/static/registry.html" class="back-btn">&#8592; Back to Registry</a>
 
+  <!-- API Key Safety Notice -->
+  <div style="background:#ef444412;border:1px solid #ef444430;border-radius:10px;
+              padding:1rem 1.25rem;margin-bottom:1.5rem;display:flex;gap:12px;align-items:flex-start">
+    <span style="font-size:1.25rem;flex-shrink:0">⚠️</span>
+    <div style="font-size:13px;line-height:1.6">
+      <strong style="color:var(--flagged);display:block;margin-bottom:4px">
+        Only register wallets fully managed by your AI agent
+      </strong>
+      <span style="color:var(--text-muted)">
+        The API key you provide must belong to a <strong>dedicated exchange account used
+        exclusively by your AI agent</strong>. Do not connect a personal trading account,
+        shared wallet, or any account where you place manual trades.
+        VERITAS monitors all activity on this account as agent behaviour — manual trades
+        will be flagged as violations and reduce the trust score.
+      </span>
+    </div>
+  </div>
+
   <!-- Page Header -->
   <div style="margin-bottom:1.75rem">
     <h2 style="font-size:1.4rem;font-weight:700">Register Your AI Trading Agent</h2>
@@ -265,7 +283,6 @@ async function submitForm(e) {
     const result = await r.json();
 
     if (!r.ok) {
-      // Show the exact validation error from the server
       const msg = result.detail || 'Registration failed. Check your credentials.';
       toast(msg, 'error');
       btn.disabled    = false;
@@ -273,7 +290,33 @@ async function submitForm(e) {
       return;
     }
 
-    // Success — show panel then redirect to registry where agent now appears
+    // Persist to localStorage so registry + passport always work
+    // regardless of Vercel cold-start DB state
+    const regRecord = {
+      id:            result.entry_id || result.agent_id,
+      agent_id:      result.agent_id,
+      agent_name:    result.agent_name,
+      exchange:      data.exchange,
+      strategy_type: 'unknown',
+      description:   data.description || null,
+      website:       data.website     || null,
+      twitter:       data.twitter     || null,
+      docs_url:      data.docs_url    || null,
+      status:        'pending',
+      registered_at: new Date().toISOString(),
+      trust_score:       50,
+      reliability_rating:'Cautious',
+      win_rate:          0,
+      total_trades:      0,
+      violation_count:   0,
+      verified:          false,
+    };
+    const existing = JSON.parse(localStorage.getItem('veritas_registry') || '[]')
+                       .filter(r => r.agent_id !== result.agent_id);
+    existing.unshift(regRecord);
+    localStorage.setItem('veritas_registry', JSON.stringify(existing));
+
+    // Success — show panel then redirect
     form.style.display = 'none';
     const panel = document.getElementById('success-panel');
     panel.style.display = 'block';

@@ -69,6 +69,45 @@ async function stopMonitoring(agentId, agentName) {
   load();
 }
 
+// ── Build passport from localStorage registration (Vercel cold-start fallback) ──
+function _buildLocalPassport(reg) {
+  return {
+    agent_id:            reg.agent_id,
+    name:                reg.agent_name,
+    strategy_type:       reg.strategy_type || 'unknown',
+    created_at:          reg.registered_at,
+    trust_score:         reg.trust_score  || 50,
+    stability_score:     100,
+    reliability_rating:  reg.reliability_rating || 'Cautious',
+    pnl_consistency:     12.5,
+    strategy_discipline: 25.0,
+    risk_management:     12.5,
+    recovery_capability: 0,
+    total_trades:        reg.total_trades  || 0,
+    verified_trades:     reg.total_trades  || 0,
+    win_rate:            (reg.win_rate     || 0) / 100,
+    total_pnl:           0,
+    max_leverage_used:   0,
+    violations:          [],
+    trust_history: [{
+      agent_id:    reg.agent_id,
+      trust_score: reg.trust_score || 50,
+      reason:      `Registered on ${reg.exchange} — awaiting live trade data`,
+      timestamp:   reg.registered_at,
+    }],
+    violation_summary: { low: 0, medium: 0, high: 0 },
+    verification_rate: 1.0,
+    score_peak:   reg.trust_score || 50,
+    score_trough: reg.trust_score || 50,
+    // Flag so the passport page can show an "awaiting data" notice
+    _source: 'local_registration',
+    _exchange:   reg.exchange,
+    _description:reg.description,
+    _website:    reg.website,
+    _twitter:    reg.twitter,
+  };
+}
+
 // ── Passport loader ───────────────────────────────────────────────────────────
 
 async function load() {
@@ -83,8 +122,19 @@ async function load() {
 
   try {
     const passportRes = await fetch(`/api/agents/${agentId}/passport`);
-    if (!passportRes.ok) throw new Error('not found');
-    const p          = await passportRes.json();
+    // If server doesn't have it, try building from localStorage registration
+    let p;
+    if (!passportRes.ok) {
+      const local = JSON.parse(localStorage.getItem('veritas_registry') || '[]');
+      const reg   = local.find(r => r.agent_id === agentId);
+      if (reg) {
+        p = _buildLocalPassport(reg);
+      } else {
+        throw new Error('not found');
+      }
+    } else {
+      p = await passportRes.json();
+    }
     const monitored  = isSubscribed(agentId); // subs.js — instant from localStorage
 
     document.title = `VERITAS — ${p.name}`;
@@ -137,7 +187,22 @@ async function load() {
         <td style="color:var(--text-muted);font-size:12px">${v.description}</td>
       </tr>`).join('');
 
-    content.innerHTML = `
+    // Awaiting data banner for newly registered agents
+    const awaitingBanner = p._source === 'local_registration' ? `
+      <div style="background:#f6a62318;border:1px solid #f6a62330;border-radius:10px;
+                  padding:0.875rem 1.25rem;margin-bottom:1.25rem;
+                  display:flex;align-items:center;gap:10px;font-size:13px">
+        <span style="font-size:1.25rem">⏳</span>
+        <div>
+          <strong style="color:var(--developing)">Awaiting live trade data</strong>
+          <span style="color:var(--text-muted);margin-left:8px">
+            This agent is registered on ${p._exchange || 'the exchange'}.
+            Trust scores will update automatically once trading activity is detected.
+          </span>
+        </div>
+      </div>` : '';
+
+    content.innerHTML = awaitingBanner + `
       <div class="card" style="margin-bottom:1.5rem">
         <div class="passport-hero">
           <div>

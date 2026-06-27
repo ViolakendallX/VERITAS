@@ -199,13 +199,23 @@ function renderGrid() {
 
 async function load() {
   try {
-    const r = await fetch('/api/registry');
-    const d = await r.json();
-    _all = d.registry || [];
+    // Fetch server registry (demo agents + any server-side records)
+    const r      = await fetch('/api/registry');
+    const d      = await r.json();
+    const server = d.registry || [];
+
+    // Merge with localStorage registrations (user-registered agents that
+    // survive Vercel cold starts since they're stored client-side)
+    const local    = JSON.parse(localStorage.getItem('veritas_registry') || '[]');
+    const serverIds= new Set(server.map(a => a.agent_id));
+    const localOnly= local.filter(a => !serverIds.has(a.agent_id));
+
+    _all = [...server, ...localOnly];
     renderGrid();
   } catch(e) {
-    document.getElementById('registry-grid').innerHTML =
-      '<div class="empty" style="color:var(--flagged)">Could not load registry.</div>';
+    // If server fails, show local registrations only
+    _all = JSON.parse(localStorage.getItem('veritas_registry') || '[]');
+    renderGrid();
   }
 }
 
