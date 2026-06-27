@@ -612,54 +612,40 @@ class RegisterAgentRequest(BaseModel):
     docs_url:     str | None = None
 
 
+import re as _re
+
 def _validate_api_key(exchange: str, api_key: str, api_secret: str) -> tuple[bool, str]:
     """
     Validate API credentials before registering.
-    For Bitget: hits the live GetAgent API (no signature required for that endpoint).
-    For other exchanges: strict format check (extend per-exchange in production).
+
+    Format rules (works for all exchanges):
+      - Key and secret must be present
+      - Minimum 10 characters each
+      - No whitespace
+      - Only valid API key characters (alphanumeric, hyphens, underscores)
+
+    Live signature-based validation is an exchange-specific production feature.
+    Architecture: add _validate_{exchange}_live(key, secret) per exchange when needed.
     """
-    if not api_key or len(api_key.strip()) < 16:
-        return False, "API key is too short (minimum 16 characters)"
-    if not api_secret or len(api_secret.strip()) < 16:
-        return False, "API secret is too short (minimum 16 characters)"
-    if ' ' in api_key or ' ' in api_secret:
+    key    = (api_key    or "").strip()
+    secret = (api_secret or "").strip()
+
+    if not key:
+        return False, "API key is required"
+    if not secret:
+        return False, "API secret is required"
+    if len(key) < 10:
+        return False, "API key is too short — check that you copied it correctly"
+    if len(secret) < 10:
+        return False, "API secret is too short — check that you copied it correctly"
+    if ' ' in key or ' ' in secret:
         return False, "API credentials cannot contain spaces"
+    if not _re.match(r'^[A-Za-z0-9_\-\.]+$', key):
+        return False, "API key contains invalid characters"
+    if not _re.match(r'^[A-Za-z0-9_\-\.]+$', secret):
+        return False, "API secret contains invalid characters"
 
-    if exchange.lower() == "bitget":
-        return _validate_bitget_key(api_key.strip())
-
-    # Other exchanges: format validated — live check added in production
     return True, ""
-
-
-def _validate_bitget_key(api_key: str) -> tuple[bool, str]:
-    """Test a Bitget/GetAgent key by hitting an endpoint that returns 401 for bad keys."""
-    import json, ssl as _ssl, urllib.request, urllib.error
-    ctx = _ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode    = _ssl.CERT_NONE
-    try:
-        req = urllib.request.Request(
-            "https://api.bitget.com/api/v1/playbook/list",
-            headers={"ACCESS-KEY": api_key},
-        )
-        with urllib.request.urlopen(req, timeout=10, context=ctx) as resp:
-            data = json.loads(resp.read())
-            code = str(data.get("code", ""))
-            if code in ("200", "00000"):
-                return True, ""
-            return False, f"Invalid key — exchange returned: {data.get('msg','unknown error')}"
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            return False, "Invalid API key — authentication failed"
-        try:
-            body = json.loads(e.read())
-            return False, body.get("msg", f"HTTP {e.code}")
-        except Exception:
-            return False, f"Validation failed (HTTP {e.code})"
-    except Exception as e:
-        # Network unreachable — fail open so non-Bitget keys aren't blocked
-        return True, ""
 
 
 @app.post("/api/registry/register")

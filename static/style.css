@@ -486,6 +486,13 @@ tbody td { padding: 0.85rem 1rem; vertical-align: middle; }
 #toast.error   { background: #ef444418; border: 1px solid #ef444440; color: var(--flagged); }
 #toast.info    { background: #00e67610; border: 1px solid #00e67628; color: var(--accent); }
 
+/* ── SCROLLBAR — matches dark green theme ── */
+::-webkit-scrollbar              { width: 5px; height: 5px; }
+::-webkit-scrollbar-track        { background: var(--bg-primary); }
+::-webkit-scrollbar-thumb        { background: #1a3a1a; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover  { background: var(--accent); }
+* { scrollbar-width: thin; scrollbar-color: #1a3a1a var(--bg-primary); }
+
 /* ── RESPONSIVE — TABLET ── */
 @media (max-width: 900px) {
   .grid-2            { grid-template-columns: 1fr; }
