@@ -95,6 +95,19 @@ def _schema_statements() -> list[str]:
                 allocated_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
                 subscribed_at    TEXT NOT NULL
             )""",
+            """CREATE TABLE IF NOT EXISTS registry (
+                id            TEXT PRIMARY KEY,
+                agent_id      TEXT NOT NULL,
+                agent_name    TEXT NOT NULL,
+                exchange      TEXT NOT NULL,
+                strategy_type TEXT NOT NULL,
+                description   TEXT,
+                website       TEXT,
+                twitter       TEXT,
+                docs_url      TEXT,
+                status        TEXT NOT NULL DEFAULT 'demo',
+                registered_at TEXT NOT NULL
+            )""",
         ]
     else:
         return ["""
@@ -132,6 +145,13 @@ def _schema_statements() -> list[str]:
             CREATE TABLE IF NOT EXISTS subscriptions (
                 agent_id TEXT PRIMARY KEY, agent_name TEXT NOT NULL,
                 allocated_amount REAL NOT NULL DEFAULT 0, subscribed_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS registry (
+                id TEXT PRIMARY KEY, agent_id TEXT NOT NULL,
+                agent_name TEXT NOT NULL, exchange TEXT NOT NULL,
+                strategy_type TEXT NOT NULL, description TEXT,
+                website TEXT, twitter TEXT, docs_url TEXT,
+                status TEXT NOT NULL DEFAULT 'demo', registered_at TEXT NOT NULL
             );
         """]
 
@@ -455,3 +475,43 @@ def new_id() -> str:
 
 def now_iso() -> str:
     return datetime.utcnow().isoformat()
+
+
+# --- Registry ---
+
+@dataclass
+class RegistryEntry:
+    id:            str
+    agent_id:      str
+    agent_name:    str
+    exchange:      str
+    strategy_type: str
+    description:   Optional[str]
+    website:       Optional[str]
+    twitter:       Optional[str]
+    docs_url:      Optional[str]
+    status:        str
+    registered_at: str
+
+
+def insert_registry(entry: RegistryEntry) -> None:
+    with get_conn() as conn:
+        _exec(conn, f"""INSERT OR REPLACE INTO registry
+            (id,agent_id,agent_name,exchange,strategy_type,description,
+             website,twitter,docs_url,status,registered_at)
+            VALUES ({PH},{PH},{PH},{PH},{PH},{PH},{PH},{PH},{PH},{PH},{PH})""",
+            (entry.id, entry.agent_id, entry.agent_name, entry.exchange,
+             entry.strategy_type, entry.description, entry.website,
+             entry.twitter, entry.docs_url, entry.status, entry.registered_at))
+
+
+def get_registry() -> list[RegistryEntry]:
+    with get_conn() as conn:
+        rows = _fetchall(conn, "SELECT * FROM registry ORDER BY registered_at DESC")
+    return [RegistryEntry(**r) for r in rows]
+
+
+def get_registry_entry(entry_id: str) -> Optional[RegistryEntry]:
+    with get_conn() as conn:
+        row = _fetchone(conn, f"SELECT * FROM registry WHERE id={PH}", (entry_id,))
+    return RegistryEntry(**row) if row else None

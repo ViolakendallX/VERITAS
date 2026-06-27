@@ -29,7 +29,8 @@ async def lifespan(app: FastAPI):
     db.init_db()
     if not db.get_all_agents():
         _seed()
-    _register_real_playbook()   # always refresh real playbook data on startup
+    _seed_registry()
+    _register_real_playbook()
     yield
 
 
@@ -59,6 +60,14 @@ app.mount("/static", _NoCacheStatic(directory=str(_static_dir)), name="static")
 def _seed() -> None:
     from demo.scenario import seed_database
     seed_database()
+
+
+def _seed_registry() -> None:
+    try:
+        from demo.registry_seed import seed_registry
+        seed_registry()
+    except Exception:
+        pass
 
 
 def _register_real_playbook() -> None:
@@ -548,6 +557,122 @@ async def list_getagent_playbooks():
         return {"count": len(playbooks), "playbooks": playbooks}
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+# ── Registry ─────────────────────────────────────────────────────────────────
+
+@app.get("/api/registry")
+async def get_registry():
+    """
+    Returns all registry entries (demo + registered) enriched with
+    live trust scores from the existing VERITAS scoring system.
+    """
+    entries = db.get_registry()
+    result  = []
+    for e in entries:
+        ts    = db.get_trust_score(e.agent_id)
+        agent = db.get_agent(e.agent_id)
+        trades= db.get_trades_for_agent(e.agent_id)
+        viols = db.get_violations_for_agent(e.agent_id)
+        finished  = [t for t in trades if t.pnl is not None]
+        wins      = sum(1 for t in finished if t.pnl > 0)
+        win_rate  = round(wins / len(finished) * 100, 1) if finished else 0
+
+        result.append({
+            "id":                e.id,
+            "agent_id":          e.agent_id,
+            "agent_name":        e.agent_name,
+            "exchange":          e.exchange,
+            "strategy_type":     e.strategy_type,
+            "description":       e.description,
+            "website":           e.website,
+            "twitter":           e.twitter,
+            "docs_url":          e.docs_url,
+            "status":            e.status,
+            "registered_at":     e.registered_at,
+            "trust_score":       ts.trust_score         if ts    else 0,
+            "reliability_rating":ts.reliability_rating  if ts    else "—",
+            "risk_management":   ts.risk_management     if ts    else 0,
+            "total_trades":      len(trades),
+            "win_rate":          win_rate,
+            "violation_count":   len(viols),
+            "verified":          len(viols) == 0 and len(trades) > 0,
+        })
+    return {"registry": result}
+
+
+class RegisterAgentRequest(BaseModel):
+    agent_name:   str
+    exchange:     str
+    api_key:      str
+    api_secret:   str
+    description:  str | None = None
+    website:      str | None = None
+    twitter:      str | None = None
+    docs_url:     str | None = None
+
+
+@app.post("/api/registry/register")
+async def register_agent(req: RegisterAgentRequest):
+    """
+    Register a new agent. In production this connects the read-only API
+    and starts continuous monitoring. For the hackathon, saves the record
+    and seeds a neutral trust score ready for live monitoring.
+    """
+    agent_id = db.new_id()
+    now      = db.now_iso()
+
+    # Create VERITAS agent record
+    agent = db.Agent(
+        id=agent_id,
+        name=req.agent_name,
+        strategy_type="unknown",
+        declared_leverage_limit=5.0,
+        declared_position_limit=1000.0,
+        declared_max_drawdown=0.2,
+        risk_limit=1000.0,
+        created_at=now,
+    )
+    db.insert_agent(agent)
+
+    # Seed neutral trust score
+    from core.engines.trust_scoring import _reliability_rating
+    ts = db.TrustScore(
+        agent_id=agent_id,
+        trust_score=50.0,
+        stability_score=100.0,
+        reliability_rating=_reliability_rating(50.0),
+        pnl_consistency=12.5,
+        strategy_discipline=25.0,
+        risk_management=12.5,
+        recovery_capability=0.0,
+        updated_at=now,
+    )
+    db.upsert_trust_score(ts)
+
+    # Create registry entry
+    entry = db.RegistryEntry(
+        id=db.new_id(),
+        agent_id=agent_id,
+        agent_name=req.agent_name,
+        exchange=req.exchange,
+        strategy_type="unknown",
+        description=req.description,
+        website=req.website,
+        twitter=req.twitter,
+        docs_url=req.docs_url,
+        status="pending",
+        registered_at=now,
+    )
+    db.insert_registry(entry)
+
+    return {
+        "registered": True,
+        "agent_id":   agent_id,
+        "entry_id":   entry.id,
+        "status":     "pending",
+        "message":    "Agent registered. Connect your read-only API to begin live monitoring.",
+    }
 
 
 # ── monitored agents ──────────────────────────────────────────────────────────

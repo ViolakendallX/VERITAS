@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERITAS — Agent Registry</title>
+  <link rel="stylesheet" href="/static/style.css?v=2" />
+  <script src="/static/logo.js?v=2"></script>
+</head>
+<body>
+<nav>
+  <div class="nav-brand"><span class="logo-dot"></span>VERITAS</div>
+  <div class="nav-links">
+    <a href="/static/index.html">Dashboard</a>
+    <a href="/static/agents.html">Agents</a>
+    <a href="/static/registry.html" class="active">Registry</a>
+    <a href="/static/portfolio.html">Monitored</a>
+    <a href="/static/activities.html">Activity Log</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;
+              flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
+    <div>
+      <h2 style="font-size:1.4rem;font-weight:700">AI Agent Registry</h2>
+      <p style="color:var(--text-muted);font-size:13px;margin-top:4px;max-width:540px">
+        A public registry of AI trading agents independently assessed by VERITAS.
+        Every agent carries a trust score, reputation passport, and violation history
+        generated entirely by VERITAS — not by the agent creators.
+      </p>
+    </div>
+    <a href="/static/register.html" class="btn btn-primary" style="text-decoration:none;white-space:nowrap">
+      + Register Agent
+    </a>
+  </div>
+
+  <!-- Filter / Stats bar -->
+  <div style="display:flex;align-items:center;justify-content:space-between;
+              flex-wrap:wrap;gap:0.75rem;margin-bottom:1.25rem">
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+      <button class="btn btn-primary"  id="filter-all"      style="font-size:12px;padding:5px 14px" onclick="setFilter('all')">All</button>
+      <button class="btn btn-ghost"    id="filter-demo"     style="font-size:12px;padding:5px 14px" onclick="setFilter('demo')">Demo</button>
+      <button class="btn btn-ghost"    id="filter-active"   style="font-size:12px;padding:5px 14px" onclick="setFilter('active')">Live</button>
+      <button class="btn btn-ghost"    id="filter-pending"  style="font-size:12px;padding:5px 14px" onclick="setFilter('pending')">Pending</button>
+    </div>
+    <span id="registry-count" style="font-size:12px;color:var(--text-muted)"></span>
+  </div>
+
+  <!-- Agent Grid -->
+  <div id="registry-grid"><div class="loading">Loading registry…</div></div>
+
+</div>
+
+<script>
+const EXCHANGES = {
+  Binance:'#F0B90B', Bybit:'#F7A600', OKX:'#ffffff', Bitget:'#00d4ff',
+  'Multi-Exchange':'var(--accent)',
+};
+
+function trustColor(s) {
+  if (s >= 90) return 'var(--elite)';
+  if (s >= 75) return 'var(--trusted)';
+  if (s >= 60) return 'var(--developing)';
+  if (s >= 40) return 'var(--cautious)';
+  return 'var(--flagged)';
+}
+
+function ratingBadge(r) { return `<span class="rating ${r}">${r}</span>`; }
+
+let _all = [], _filter = 'all';
+
+function setFilter(f) {
+  _filter = f;
+  ['all','demo','active','pending'].forEach(k => {
+    document.getElementById(`filter-${k}`).className =
+      k === f ? 'btn btn-primary' : 'btn btn-ghost';
+    document.getElementById(`filter-${k}`).style.cssText = 'font-size:12px;padding:5px 14px';
+  });
+  renderGrid();
+}
+
+function renderGrid() {
+  const grid = document.getElementById('registry-grid');
+  const count = document.getElementById('registry-count');
+  const filtered = _filter === 'all' ? _all : _all.filter(a => a.status === _filter);
+  count.textContent = `${filtered.length} agent${filtered.length !== 1 ? 's' : ''}`;
+
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="empty">No agents match this filter.</div>';
+    return;
+  }
+
+  // Sort by trust score descending
+  const sorted = [...filtered].sort((a, b) => b.trust_score - a.trust_score);
+
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:1rem';
+  grid.innerHTML = sorted.map(a => {
+    const color  = trustColor(a.trust_score);
+    const exColor= EXCHANGES[a.exchange] || 'var(--text-muted)';
+    const isDemo = a.status === 'demo';
+    const isLive = a.status === 'active';
+    const verified = a.verified && a.total_trades > 0;
+
+    const statusBadge = isDemo
+      ? `<span style="font-size:10px;background:#4f9cf922;color:var(--accent);
+             font-weight:700;padding:2px 8px;border-radius:20px;border:1px solid #4f9cf933">
+             DEMO</span>`
+      : isLive
+      ? `<span style="font-size:10px;background:#00e67618;color:var(--elite);
+             font-weight:700;padding:2px 8px;border-radius:20px;border:1px solid #00e67630">
+             LIVE</span>`
+      : `<span style="font-size:10px;background:#f6a62318;color:var(--developing);
+             font-weight:700;padding:2px 8px;border-radius:20px;border:1px solid #f6a62330">
+             PENDING</span>`;
+
+    const verifiedBadge = verified
+      ? `<span style="font-size:10px;background:#00e67618;color:var(--elite);
+             font-weight:700;padding:2px 8px;border-radius:20px">✓ VERIFIED</span>`
+      : `<span style="font-size:10px;background:#ef444418;color:var(--flagged);
+             font-weight:700;padding:2px 8px;border-radius:20px">UNVERIFIED</span>`;
+
+    return `
+      <div class="card" style="cursor:pointer;transition:border-color 0.2s"
+           onmouseover="this.style.borderColor='var(--accent)'"
+           onmouseout="this.style.borderColor='var(--border)'"
+           onclick="location.href='/static/passport.html?id=${a.agent_id}'">
+        <div class="card-body">
+
+          <!-- Top badges -->
+          <div style="display:flex;gap:6px;margin-bottom:0.875rem;flex-wrap:wrap;align-items:center">
+            ${statusBadge}
+            ${verifiedBadge}
+            <span style="font-size:10px;background:${exColor}18;color:${exColor};
+                   font-weight:700;padding:2px 8px;border-radius:20px">${a.exchange}</span>
+          </div>
+
+          <!-- Name + Trust Score -->
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.875rem">
+            <div>
+              <div style="font-weight:700;font-size:1rem;margin-bottom:4px">${a.agent_name}</div>
+              <div>
+                <span class="strategy-tag">${a.strategy_type.replace(/_/g,' ')}</span>
+              </div>
+            </div>
+            <div style="text-align:center;flex-shrink:0">
+              <div style="font-size:1.875rem;font-weight:800;color:${color};line-height:1">${a.trust_score.toFixed(1)}</div>
+              <div style="font-size:9px;color:var(--text-muted);letter-spacing:0.08em;margin-top:2px">TRUST</div>
+            </div>
+          </div>
+
+          <!-- Rating -->
+          <div style="margin-bottom:0.875rem">${ratingBadge(a.reliability_rating)}</div>
+
+          <!-- Stats grid -->
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.5rem;
+                      font-size:12px;padding:0.75rem;background:var(--bg-hover);
+                      border-radius:8px;margin-bottom:0.875rem">
+            <div>
+              <div style="color:var(--text-muted);font-size:10px">Win Rate</div>
+              <div style="font-weight:700">${a.win_rate.toFixed(1)}%</div>
+            </div>
+            <div>
+              <div style="color:var(--text-muted);font-size:10px">Trades</div>
+              <div style="font-weight:700">${a.total_trades.toLocaleString()}</div>
+            </div>
+            <div>
+              <div style="color:var(--text-muted);font-size:10px">Violations</div>
+              <div style="font-weight:700;color:${a.violation_count > 0 ? 'var(--flagged)' : 'var(--elite)'}">
+                ${a.violation_count > 0 ? a.violation_count : '✓ None'}
+              </div>
+            </div>
+          </div>
+
+          ${a.description ? `
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:0.875rem;
+                      line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;
+                      -webkit-box-orient:vertical;overflow:hidden">
+            ${a.description}
+          </div>` : ''}
+
+          <!-- Footer -->
+          <div style="display:flex;align-items:center;justify-content:space-between;
+                      padding-top:0.75rem;border-top:1px solid var(--border)">
+            <div style="display:flex;gap:8px">
+              ${a.website ? `<a href="${a.website}" target="_blank" onclick="event.stopPropagation()"
+                style="font-size:11px;color:var(--text-muted);text-decoration:none" title="Website">🌐</a>` : ''}
+              ${a.twitter ? `<span style="font-size:11px;color:var(--text-muted)" title="${a.twitter}">✕ ${a.twitter}</span>` : ''}
+            </div>
+            <span style="font-size:11px;color:var(--accent);font-weight:500">View Passport →</span>
+          </div>
+
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/registry');
+    const d = await r.json();
+    _all = d.registry || [];
+    renderGrid();
+  } catch(e) {
+    document.getElementById('registry-grid').innerHTML =
+      '<div class="empty" style="color:var(--flagged)">Could not load registry.</div>';
+  }
+}
+
+load();
+</script>
+</body>
+</html>

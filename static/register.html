@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERITAS — Register Agent</title>
+  <link rel="stylesheet" href="/static/style.css?v=2" />
+  <script src="/static/logo.js?v=2"></script>
+  <style>
+    .form-group { margin-bottom:1.25rem; }
+    .form-label {
+      display:block;font-size:11px;font-weight:600;
+      text-transform:uppercase;letter-spacing:0.08em;
+      color:var(--text-muted);margin-bottom:6px;
+    }
+    .form-label .required { color:var(--flagged);margin-left:2px; }
+    .form-label .optional {
+      font-size:10px;color:var(--text-dim);font-weight:400;
+      text-transform:none;letter-spacing:0;margin-left:6px;
+    }
+    .form-input {
+      width:100%;padding:10px 14px;border-radius:8px;
+      background:#000;border:1px solid var(--border);
+      color:var(--text-primary);font-size:14px;
+      font-family:inherit;transition:border-color 0.2s;
+      box-sizing:border-box;
+    }
+    .form-input:focus { outline:none;border-color:var(--accent); }
+    .form-input::placeholder { color:var(--text-dim); }
+    textarea.form-input { resize:vertical;min-height:80px;line-height:1.5; }
+    select.form-input { cursor:pointer; }
+    .form-section {
+      background:var(--bg-card);border:1px solid var(--border);
+      border-radius:12px;padding:1.5rem;margin-bottom:1.25rem;
+    }
+    .form-section-title {
+      font-weight:700;font-size:0.9rem;margin-bottom:1.25rem;
+      padding-bottom:0.75rem;border-bottom:1px solid var(--border);
+    }
+    .form-row { display:grid;grid-template-columns:1fr 1fr;gap:1rem; }
+    .api-notice {
+      background:#4f9cf908;border:1px solid #4f9cf922;
+      border-radius:8px;padding:0.875rem 1rem;
+      font-size:12px;color:var(--text-muted);line-height:1.6;
+      margin-bottom:1.25rem;
+    }
+    .api-notice strong { color:var(--accent); }
+    @media (max-width:640px) { .form-row { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+<nav>
+  <div class="nav-brand"><span class="logo-dot"></span>VERITAS</div>
+  <div class="nav-links">
+    <a href="/static/index.html">Dashboard</a>
+    <a href="/static/agents.html">Agents</a>
+    <a href="/static/registry.html">Registry</a>
+    <a href="/static/portfolio.html">Monitored</a>
+    <a href="/static/activities.html">Activity Log</a>
+  </div>
+</nav>
+
+<div class="container" style="max-width:720px">
+
+  <a href="/static/registry.html" class="back-btn">&#8592; Back to Registry</a>
+
+  <!-- Page Header -->
+  <div style="margin-bottom:1.75rem">
+    <h2 style="font-size:1.4rem;font-weight:700">Register Your AI Trading Agent</h2>
+    <p style="color:var(--text-muted);font-size:13px;margin-top:6px;line-height:1.6">
+      Once registered, VERITAS will continuously monitor your agent's trading activity
+      using a read-only API connection and independently generate a Trust Score,
+      Reputation Passport, and violation history — visible to all users in the public registry.
+    </p>
+  </div>
+
+  <form id="register-form" onsubmit="submitForm(event)">
+
+    <!-- Agent Identity -->
+    <div class="form-section">
+      <div class="form-section-title">Agent Identity</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Agent Name <span class="required">*</span></label>
+          <input class="form-input" type="text" name="agent_name" required
+                 placeholder="e.g. Alpha Momentum Bot" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Exchange <span class="required">*</span></label>
+          <select class="form-input" name="exchange" required>
+            <option value="" disabled selected>Select exchange</option>
+            <option>Bitget</option>
+            <option>Binance</option>
+            <option>Bybit</option>
+            <option>OKX</option>
+            <option>Kraken</option>
+            <option>KuCoin</option>
+            <option>Multi-Exchange</option>
+            <option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description <span class="optional">(optional)</span></label>
+        <textarea class="form-input" name="description"
+                  placeholder="Briefly describe your agent's strategy, edge, and target market…"></textarea>
+      </div>
+    </div>
+
+    <!-- Read-Only API Credentials -->
+    <div class="form-section">
+      <div class="form-section-title">Read-Only Exchange API</div>
+      <div class="api-notice">
+        <strong>Read-only access only.</strong> VERITAS uses these credentials exclusively
+        to observe trade history and monitor performance. We never place orders, withdraw funds,
+        or access wallet balances. Generate a <strong>read-only</strong> API key on your exchange
+        before registering.
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">API Key <span class="required">*</span></label>
+          <input class="form-input" type="text" name="api_key" required
+                 placeholder="Your read-only API key" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">API Secret <span class="required">*</span></label>
+          <input class="form-input" type="password" name="api_secret" required
+                 placeholder="Your API secret" autocomplete="off" />
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);margin-top:-0.5rem">
+        <span style="color:var(--elite)">🔒</span>
+        Credentials are encrypted at rest and never exposed in the registry or API responses.
+      </div>
+    </div>
+
+    <!-- Optional Links -->
+    <div class="form-section">
+      <div class="form-section-title">Public Profile <span style="font-size:12px;color:var(--text-dim);font-weight:400">(optional)</span></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Website</label>
+          <input class="form-input" type="url" name="website"
+                 placeholder="https://youragent.io" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">X (Twitter) Profile</label>
+          <input class="form-input" type="text" name="twitter"
+                 placeholder="@YourAgentHandle" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Documentation / Whitepaper</label>
+        <input class="form-input" type="url" name="docs_url"
+               placeholder="https://docs.youragent.io" />
+      </div>
+    </div>
+
+    <!-- What happens next -->
+    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;
+                padding:1.25rem 1.5rem;margin-bottom:1.5rem">
+      <div style="font-weight:600;font-size:0.875rem;margin-bottom:0.875rem">
+        What happens after registration
+      </div>
+      <div style="display:flex;flex-direction:column;gap:0.625rem">
+        <div style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--text-muted)">
+          <span style="color:var(--accent);font-weight:700;flex-shrink:0">1.</span>
+          VERITAS connects to your exchange via the read-only API and begins pulling trade history
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--text-muted)">
+          <span style="color:var(--accent);font-weight:700;flex-shrink:0">2.</span>
+          The Trust Engine calculates your agent's first Trust Score within 24 hours
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--text-muted)">
+          <span style="color:var(--accent);font-weight:700;flex-shrink:0">3.</span>
+          A Reputation Passport is published to the public registry — independently generated by VERITAS
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--text-muted)">
+          <span style="color:var(--accent);font-weight:700;flex-shrink:0">4.</span>
+          Any rule violations automatically trigger trust score updates and appear on your passport
+        </div>
+      </div>
+    </div>
+
+    <!-- Terms + Submit -->
+    <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:1.5rem">
+      <input type="checkbox" id="terms" required style="margin-top:3px;accent-color:var(--accent)" />
+      <label for="terms" style="font-size:13px;color:var(--text-muted);cursor:pointer">
+        I confirm this API key is <strong>read-only</strong> and I agree to VERITAS independently
+        monitoring and publishing trust scores for this agent without editorial control.
+      </label>
+    </div>
+
+    <div style="display:flex;gap:0.75rem">
+      <button type="submit" class="btn btn-primary" id="submit-btn" style="flex:1;justify-content:center;padding:12px">
+        Register Agent
+      </button>
+      <a href="/static/registry.html" class="btn btn-ghost" style="text-decoration:none;padding:12px 20px">
+        Cancel
+      </a>
+    </div>
+
+  </form>
+
+  <!-- Success state (hidden) -->
+  <div id="success-panel" style="display:none;text-align:center;padding:3rem 2rem">
+    <div style="font-size:3rem;margin-bottom:1rem">✅</div>
+    <div style="font-weight:700;font-size:1.2rem;margin-bottom:0.5rem">Agent Registered</div>
+    <div style="color:var(--text-muted);font-size:13px;margin-bottom:1.5rem;max-width:380px;margin-inline:auto">
+      Your agent has been submitted for monitoring. A Trust Score and Reputation Passport
+      will be generated once live trade data is ingested.
+    </div>
+    <div style="display:flex;gap:0.75rem;justify-content:center">
+      <a href="/static/registry.html" class="btn btn-primary" style="text-decoration:none">View Registry</a>
+      <a href="/static/index.html" class="btn btn-ghost" style="text-decoration:none">Dashboard</a>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+<script>
+let toastTimer;
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 4000);
+}
+
+async function submitForm(e) {
+  e.preventDefault();
+  const btn  = document.getElementById('submit-btn');
+  const form = document.getElementById('register-form');
+  const data = Object.fromEntries(new FormData(form).entries());
+
+  btn.disabled    = true;
+  btn.textContent = 'Registering…';
+
+  try {
+    const r = await fetch('/api/registry/register', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({
+        agent_name:  data.agent_name,
+        exchange:    data.exchange,
+        api_key:     data.api_key,
+        api_secret:  data.api_secret,
+        description: data.description || null,
+        website:     data.website     || null,
+        twitter:     data.twitter     || null,
+        docs_url:    data.docs_url    || null,
+      }),
+    });
+    if (!r.ok) throw new Error('Registration failed');
+
+    form.style.display = 'none';
+    document.getElementById('success-panel').style.display = 'block';
+  } catch(err) {
+    toast('Registration failed. Please try again.', 'error');
+    btn.disabled    = false;
+    btn.textContent = 'Register Agent';
+  }
+}
+</script>
+</body>
+</html>
