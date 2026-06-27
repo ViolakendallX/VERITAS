@@ -87,12 +87,8 @@
         Live Trade Feed
         <span id="feed-count" style="font-size:11px;color:var(--text-muted);margin-left:8px"></span>
       </span>
-      <div style="display:flex;align-items:center;gap:0.75rem">
-        <button class="btn btn-ghost" style="font-size:11px;padding:5px 12px"
-                onclick="sendTestEvent(this)" id="btn-send-trade">+ Send Trade</button>
-        <button class="btn btn-primary" style="font-size:11px;padding:5px 12px"
-                onclick="refreshFeed()">Refresh</button>
-      </div>
+      <button class="btn btn-ghost" style="font-size:11px;padding:5px 12px"
+              onclick="sendTestEvent(this)" id="btn-send-trade">+ Send Trade</button>
     </div>
     <div id="live-feed" style="padding:1rem">
       <div class="loading">Waiting for trade events…</div>
@@ -106,14 +102,14 @@
         <span class="card-title">Trust Leaderboard</span>
         <span style="font-size:12px;color:var(--text-muted)">Click a row to view passport</span>
       </div>
-      <div id="leaderboard-wrap"><div class="loading">Loading…</div></div>
+      <div id="leaderboard-wrap" style="max-height:420px;overflow-y:auto"><div class="loading">Loading…</div></div>
     </div>
     <div class="card">
       <div class="card-header">
         <span class="card-title">Capital Intelligence</span>
         <span style="font-size:11px;color:var(--text-muted)">Read-only · VERITAS recommends, you decide</span>
       </div>
-      <div class="card-body" id="allocation-wrap"><div class="loading">Loading…</div></div>
+      <div class="card-body" id="allocation-wrap" style="max-height:420px;overflow-y:auto"><div class="loading">Loading…</div></div>
     </div>
   </div>
 
