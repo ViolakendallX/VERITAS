@@ -84,13 +84,13 @@
                      background:var(--elite);margin-right:8px;
                      animation:pulse 2s infinite"></span>
         Live Trade Feed
+        <span id="feed-count" style="font-size:11px;color:var(--text-muted);margin-left:8px"></span>
       </span>
-      <div style="display:flex;align-items:center;gap:1rem">
-        <span style="font-size:11px;color:var(--text-muted)">
-          Webhook: <code style="color:var(--accent);font-size:10px">POST /api/webhook/trade</code>
-        </span>
-        <button class="btn btn-ghost" style="font-size:11px;padding:4px 10px"
-                onclick="sendTestEvent()">Send Test Event</button>
+      <div style="display:flex;align-items:center;gap:0.75rem">
+        <button class="btn btn-ghost" style="font-size:11px;padding:5px 12px"
+                onclick="sendTestEvent(this)" id="btn-send-trade">+ Send Trade</button>
+        <button class="btn btn-primary" style="font-size:11px;padding:5px 12px"
+                onclick="refreshFeed()">Refresh</button>
       </div>
     </div>
     <div id="live-feed" style="padding:1rem">

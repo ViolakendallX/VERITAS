@@ -185,82 +185,86 @@ async function loadPlaybook() {
 // btn-sync is disabled (Coming Soon) — no click handler needed
 
 // ── Live Trade Feed ───────────────────────────────────────────────────────────
+const MAX_FEED_TRADES = 5;
+
 const TYPE_COLORS = {
   BUY:'#00e676', SELL:'#ef4444', LONG:'#00e676', SHORT:'#ef4444', CLOSE:'#6b7a6b'
 };
 
-async function loadLiveFeed() {
-  const feed = document.getElementById('live-feed');
-  try {
-    const r = await fetch('/api/events/recent');
-    const d = await r.json();
-    const events = d.events || [];
-
-    if (!events.length) {
-      feed.innerHTML = `
-        <div style="text-align:center;padding:1.5rem;color:var(--text-muted);font-size:13px">
-          No trade events yet.<br>
-          <span style="font-size:11px;color:var(--text-dim)">
-            GetAgent will send events here when agents trade.
-          </span>
-        </div>`;
-      return;
-    }
-
-    feed.innerHTML = events.map(e => {
-      const c    = TYPE_COLORS[e.trade_type] || 'var(--text-muted)';
-      const pnl  = e.pnl !== null && e.pnl !== undefined
-        ? `<span style="color:${e.pnl >= 0 ? 'var(--elite)' : 'var(--flagged)'}">
-             ${e.pnl >= 0 ? '+' : ''}${e.pnl.toFixed(2)} USDT
-           </span>`
-        : `<span style="color:var(--text-dim)">Open</span>`;
-      const time = (e.timestamp || '').slice(0, 16).replace('T', ' ');
-      return `
-        <div style="display:flex;align-items:center;gap:1rem;padding:0.6rem 0;
-                    border-bottom:1px solid #0d1a0d;flex-wrap:wrap">
-          <span style="background:${c}18;color:${c};padding:2px 10px;border-radius:20px;
-                       font-size:11px;font-weight:700;min-width:52px;text-align:center">
-            ${e.trade_type}
-          </span>
-          <span style="font-weight:600;min-width:100px">${e.agent_name}</span>
-          <span style="color:var(--text-muted)">${e.symbol}</span>
-          <span style="color:var(--text-muted);font-size:12px">${Number(e.position_size).toLocaleString()} USDT</span>
-          <span>${pnl}</span>
-          <span style="color:var(--text-dim);font-size:11px;margin-left:auto">${time}</span>
-        </div>`;
-    }).join('');
-  } catch(e) { console.error('live feed', e); }
+function _renderFeedRow(e) {
+  const c   = TYPE_COLORS[e.trade_type] || 'var(--text-muted)';
+  const pnl = (e.pnl !== null && e.pnl !== undefined)
+    ? `<span style="color:${e.pnl >= 0 ? 'var(--elite)' : 'var(--flagged)'}">
+         ${e.pnl >= 0 ? '+' : ''}${Number(e.pnl).toFixed(2)} USDT
+       </span>`
+    : `<span style="color:var(--text-dim)">Open</span>`;
+  const time = (e.timestamp || '').slice(0, 16).replace('T', ' ');
+  return `
+    <div style="display:flex;align-items:center;gap:1rem;padding:0.65rem 0;
+                border-bottom:1px solid #0d1a0d;flex-wrap:wrap">
+      <span style="background:${c}18;color:${c};padding:2px 10px;border-radius:20px;
+                   font-size:11px;font-weight:700;min-width:52px;text-align:center">
+        ${e.trade_type}
+      </span>
+      <span style="font-weight:600;min-width:100px">${e.agent_name}</span>
+      <span style="color:var(--text-muted)">${e.symbol}</span>
+      <span style="color:var(--text-muted);font-size:12px">${Number(e.position_size).toLocaleString()} USDT</span>
+      <span>${pnl}</span>
+      <span style="color:var(--text-dim);font-size:11px;margin-left:auto">${time}</span>
+    </div>`;
 }
 
-async function sendTestEvent() {
-  const btn = event.target;
-  btn.disabled = true;
+async function refreshFeed() {
+  const feed  = document.getElementById('live-feed');
+  const count = document.getElementById('feed-count');
+  try {
+    const d      = await fetch('/api/events/recent').then(r => r.json());
+    const events = (d.events || []).slice(0, MAX_FEED_TRADES);
+    if (!events.length) {
+      feed.innerHTML = `<div style="text-align:center;padding:1.5rem;color:var(--text-muted);font-size:13px">
+        No trade events yet. Click <strong>+ Send Trade</strong> to generate one.</div>`;
+      count.textContent = '';
+      return;
+    }
+    feed.innerHTML = events.map(_renderFeedRow).join('');
+    count.textContent = `· ${events.length} of ${MAX_FEED_TRADES} max`;
+  } catch(e) { console.error('feed', e); }
+}
+
+async function sendTestEvent(btn) {
+  // Enforce max 5 trades
+  const d = await fetch('/api/events/recent').then(r => r.json()).catch(() => ({ events: [] }));
+  if ((d.events || []).length >= MAX_FEED_TRADES) {
+    alert(`Maximum ${MAX_FEED_TRADES} trades reached. Hit Refresh to clear and start again.`);
+    return;
+  }
+
+  btn.disabled    = true;
   btn.textContent = 'Sending…';
   try {
-    const agents = ['agent-alpha-001', 'agent-beta-002', 'agent-gamma-003'];
-    const types  = ['LONG', 'SHORT', 'BUY', 'SELL'];
-    const symbols= ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+    const agents  = ['agent-alpha-001', 'agent-beta-002', 'agent-gamma-003'];
+    const types   = ['LONG', 'SHORT', 'BUY', 'SELL'];
+    const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
     const agentId = agents[Math.floor(Math.random() * agents.length)];
-    const payload = {
-      agent_id:      agentId,
-      agent_name:    agentId === 'agent-alpha-001' ? 'Agent Alpha'
-                   : agentId === 'agent-beta-002'  ? 'Agent Beta' : 'Agent Gamma',
-      trade_type:    types[Math.floor(Math.random() * types.length)],
-      symbol:        symbols[Math.floor(Math.random() * symbols.length)],
-      position_size: Math.round(Math.random() * 900 + 100),
-      leverage:      Math.round(Math.random() * 4 + 1),
-      pnl:           Math.round((Math.random() * 200 - 80) * 100) / 100,
-    };
     await fetch('/api/webhook/trade', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(payload),
+      body: JSON.stringify({
+        agent_id:      agentId,
+        agent_name:    agentId === 'agent-alpha-001' ? 'Agent Alpha'
+                     : agentId === 'agent-beta-002'  ? 'Agent Beta' : 'Agent Gamma',
+        trade_type:    types[Math.floor(Math.random() * types.length)],
+        symbol:        symbols[Math.floor(Math.random() * symbols.length)],
+        position_size: Math.round(Math.random() * 900 + 100),
+        leverage:      Math.round(Math.random() * 4 + 1),
+        pnl:           Math.round((Math.random() * 200 - 80) * 100) / 100,
+      }),
     });
-    await loadLiveFeed();
-    await Promise.all([loadStats(), loadLeaderboard()]);
+    // Append new trade to the top without clearing existing ones
+    await refreshFeed();
   } catch(e) { console.error(e); }
   btn.disabled    = false;
-  btn.textContent = 'Send Test Event';
+  btn.textContent = '+ Send Trade';
 }
 
 // ── Init ────────────────────────────────────────────────────────────────────
@@ -268,7 +272,4 @@ loadStats();
 loadLeaderboard();
 loadAllocation();
 loadPlaybook();
-loadLiveFeed();
-
-// Auto-refresh live feed every 10 seconds
-setInterval(loadLiveFeed, 10000);
+refreshFeed();  // load feed once on startup — NO auto-refresh
