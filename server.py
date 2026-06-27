@@ -35,7 +35,23 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="VERITAS Trust Intelligence", lifespan=lifespan)
 _static_dir = Path(__file__).parent / "static"
-app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
+
+# Serve static files with no-cache so browsers always load fresh JS/CSS
+from fastapi.responses import Response as _Resp
+from starlette.staticfiles import StaticFiles as _SF
+
+class _NoCacheStatic(_SF):
+    async def __call__(self, scope, receive, send):
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = dict(message.get("headers", []))
+                headers[b"cache-control"] = b"no-cache, no-store, must-revalidate"
+                headers[b"pragma"]        = b"no-cache"
+                message["headers"] = list(headers.items())
+            await send(message)
+        await super().__call__(scope, receive, send_with_headers)
+
+app.mount("/static", _NoCacheStatic(directory=str(_static_dir)), name="static")
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
